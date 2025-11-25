@@ -5,7 +5,7 @@ import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution } from '../ut
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 import { drawChar } from '../utils/drawChars';
 
-const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle', 'Dual Circle TR-BL', 'Dual Circle TL-BR'];
+const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle', 'Dual Circle TR-BL', 'Dual Circle TL-BR', 'Arc Bottom'];
 
 const flowShapesSketch: SketchConfig = {
   id: 'flow-shapes',
@@ -72,10 +72,9 @@ const flowShapesSketch: SketchConfig = {
         .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
         .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'flow-shapes'))
         .addButton('Reset', () => {
-          Object.assign(settings, defaults);
+          const { resolution, flowDirection } = settings;
+          Object.assign(settings, defaults, { resolution, flowDirection });
           panel.setValue('Text', defaults.text);
-          panel.setValue('Resolution', defaults.resolution);
-          panel.setValue('Flow Direction', defaults.flowDirection);
           panel.setValue('Rows', defaults.rows);
           panel.setValue('Speed', defaults.speed);
           panel.setValue('Scale', defaults.scale);
@@ -368,6 +367,110 @@ const flowShapesSketch: SketchConfig = {
       renderCircleFlow(g, [{ x: w / 2, y: h / 2 }], Math.min(w, h) / 2);
     };
 
+    const renderArcBottom = (g: p5 | p5.Graphics, w: number, h: number) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, strokeWeight } = settings;
+      const textLen = text.length;
+      const SA = strokeWeight / 2;
+
+      // Arcs go from bottom-left corner to bottom-right corner, curving upward
+      // We'll use elliptical interpolation between the two corners
+      const leftX = 0;
+      const rightX = w;
+      const bottomY = h;
+
+      const step = (rows * rows + rows) / 2;
+      const heightStep = (h - lineSpace * (rows - 1) - linePadding) / step;
+
+      if (mirror) {
+        // Mirror mode: draw from top inward (larger chars at top, smaller at bottom)
+        let currentHeight = h - linePadding;
+        for (let j = 0; j < rows; j++) {
+          const charsInArc = (j + 1) * textLen;
+          const baseCharHeight = heightStep * (rows - j);
+          const arcHeight = currentHeight - baseCharHeight / 2;
+          const baseCharWidth = w / (charsInArc + (charsInArc - 1) * tracking);
+          const charWidth = baseCharWidth * charSize;
+          const charHeight = baseCharHeight * charSize;
+          const scrollOffset = (mover * speedBlock * (rows - j)) % (w + baseCharWidth);
+
+          for (let i = 0; i < j + 1; i++) {
+            for (let k = 0; k < textLen; k++) {
+              const charIndex = i * textLen + k;
+              const t = (charIndex * (1 + tracking) + 0.5) / (charsInArc + (charsInArc - 1) * tracking);
+              const baseX = leftX + t * w;
+
+              // Half ellipse: y = bottomY - arcHeight * sqrt(1 - (2t-1)^2)
+              const arcT = (baseX + scrollOffset) / w;
+              const wrappedT = ((arcT % 1) + 1) % 1;
+              const x = wrappedT * w;
+              const normalizedT = 2 * wrappedT - 1; // Map [0,1] to [-1,1]
+              const ellipseY = Math.sqrt(Math.max(0, 1 - normalizedT * normalizedT));
+              const y = bottomY - arcHeight * ellipseY;
+
+              // Tangent angle for rotation (derivative of ellipse)
+              const tangentAngle = Math.atan2(
+                arcHeight * normalizedT / (Math.sqrt(Math.max(0.001, 1 - normalizedT * normalizedT))),
+                w / 2
+              );
+
+              g.push();
+              g.translate(x, y);
+              g.rotate(tangentAngle);
+              g.translate(-charWidth / 2, -charHeight / 2);
+              drawChar(g, text[k], charWidth, charHeight, SA);
+              drawDebugRect(g, charWidth, charHeight);
+              g.pop();
+            }
+          }
+          currentHeight -= baseCharHeight + lineSpace;
+        }
+      } else {
+        // Normal mode: draw from bottom outward (larger chars at bottom, smaller at top)
+        let currentHeight = linePadding;
+        for (let j = 0; j < rows; j++) {
+          const charsInArc = (j + 1) * textLen;
+          const baseCharHeight = heightStep * (rows - j);
+          currentHeight += baseCharHeight;
+          const arcHeight = currentHeight - baseCharHeight / 2;
+          const baseCharWidth = w / (charsInArc + (charsInArc - 1) * tracking);
+          const charWidth = baseCharWidth * charSize;
+          const charHeight = baseCharHeight * charSize;
+          const scrollOffset = (mover * speedBlock * (rows - j)) % (w + baseCharWidth);
+
+          for (let i = 0; i < j + 1; i++) {
+            for (let k = 0; k < textLen; k++) {
+              const charIndex = i * textLen + k;
+              const t = (charIndex * (1 + tracking) + 0.5) / (charsInArc + (charsInArc - 1) * tracking);
+              const baseX = leftX + t * w;
+
+              // Half ellipse: y = bottomY - arcHeight * sqrt(1 - (2t-1)^2)
+              const arcT = (baseX - scrollOffset) / w;
+              const wrappedT = ((arcT % 1) + 1) % 1;
+              const x = wrappedT * w;
+              const normalizedT = 2 * wrappedT - 1; // Map [0,1] to [-1,1]
+              const ellipseY = Math.sqrt(Math.max(0, 1 - normalizedT * normalizedT));
+              const y = bottomY - arcHeight * ellipseY;
+
+              // Tangent angle for rotation (derivative of ellipse)
+              const tangentAngle = Math.atan2(
+                arcHeight * normalizedT / (Math.sqrt(Math.max(0.001, 1 - normalizedT * normalizedT))),
+                w / 2
+              );
+
+              g.push();
+              g.translate(x, y);
+              g.rotate(tangentAngle);
+              g.translate(-charWidth / 2, -charHeight / 2);
+              drawChar(g, text[k], charWidth, charHeight, SA);
+              drawDebugRect(g, charWidth, charHeight);
+              g.pop();
+            }
+          }
+          currentHeight += lineSpace;
+        }
+      }
+    };
+
     const renderDualCircle = (g: p5 | p5.Graphics, w: number, h: number, corners: 'TR-BL' | 'TL-BR') => {
       const centers = corners === 'TR-BL'
         ? [{ x: w, y: 0 }, { x: 0, y: h }]
@@ -409,8 +512,10 @@ const flowShapesSketch: SketchConfig = {
           renderHorizontal(g, w, h);
         } else if (settings.flowDirection === 1) {
           renderVertical(g, w, h);
-        } else {
+        } else if (settings.flowDirection === 2) {
           renderCircle(g, w, h);
+        } else {
+          renderArcBottom(g, w, h);
         }
         g.pop();
       }

@@ -5,6 +5,7 @@ import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution } from '../ut
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 import { drawChar } from '../utils/drawChars';
 
+// test
 const flowShapesSketch: SketchConfig = {
   id: 'flow-shapes',
   name: 'Flow Shapes',

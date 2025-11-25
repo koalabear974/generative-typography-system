@@ -1,0 +1,67 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body, #root {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+}
+
+/* QuickSettings styling to match dark theme */
+.qs_main {
+  font-family: 'Roboto', sans-serif !important;
+  background-color: rgba(30, 30, 30, 0.95) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5) !important;
+}
+
+.qs_title_bar {
+  background-color: #1976d2 !important;
+  color: white !important;
+  font-weight: 500 !important;
+}
+
+.qs_content {
+  background-color: transparent !important;
+}
+
+.qs_container {
+  background-color: transparent !important;
+}
+
+.qs_label {
+  color: rgba(255, 255, 255, 0.87) !important;
+}
+
+.qs_range {
+  accent-color: #90caf9 !important;
+}
+
+.qs_button {
+  background-color: #1976d2 !important;
+  color: white !important;
+  border: none !important;
+  border-radius: 4px !important;
+  padding: 8px 16px !important;
+  cursor: pointer !important;
+  transition: background-color 0.2s !important;
+}
+
+.qs_button:hover {
+  background-color: #1565c0 !important;
+}
+
+.qs_checkbox_label {
+  color: rgba(255, 255, 255, 0.87) !important;
+}
+
+.qs_select {
+  background-color: #2d2d2d !important;
+  color: rgba(255, 255, 255, 0.87) !important;
+  border: 1px solid rgba(255, 255, 255, 0.23) !important;
+  border-radius: 4px !important;
+}

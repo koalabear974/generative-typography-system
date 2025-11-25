@@ -1,0 +1,52 @@
+import { useEffect, useRef } from 'react';
+import p5 from 'p5';
+import type { SketchConfig } from '../types/sketch';
+
+interface P5WrapperProps {
+  sketch: SketchConfig;
+}
+
+export default function P5Wrapper({ sketch }: P5WrapperProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const p5InstanceRef = useRef<p5 | null>(null);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    // Clean up previous instance
+    if (p5InstanceRef.current) {
+      p5InstanceRef.current.remove();
+      p5InstanceRef.current = null;
+    }
+
+    // Clear container completely (including any QuickSettings panels)
+    containerRef.current.innerHTML = '';
+
+    // Create new p5 instance
+    p5InstanceRef.current = new p5((p: p5) => {
+      sketch.sketch(p, containerRef.current!);
+    }, containerRef.current);
+
+    return () => {
+      if (p5InstanceRef.current) {
+        p5InstanceRef.current.remove();
+        p5InstanceRef.current = null;
+      }
+    };
+  }, [sketch]);
+
+  return (
+    <div
+      ref={containerRef}
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        position: 'relative',
+        overflow: 'hidden',
+      }}
+    />
+  );
+}

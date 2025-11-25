@@ -6,6 +6,18 @@ interface P5WrapperProps {
   sketch: SketchConfig;
 }
 
+// Preload fonts using the CSS Font Loading API
+const preloadFonts = async () => {
+  try {
+    // Load IBM Plex Mono font before starting sketch
+    await document.fonts.load('16px "IBM Plex Mono"');
+    // Wait for all fonts to be ready
+    await document.fonts.ready;
+  } catch (e) {
+    console.warn('Font preload failed:', e);
+  }
+};
+
 export default function P5Wrapper({ sketch }: P5WrapperProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const p5InstanceRef = useRef<p5 | null>(null);
@@ -22,10 +34,16 @@ export default function P5Wrapper({ sketch }: P5WrapperProps) {
     // Clear container completely (including any QuickSettings panels)
     containerRef.current.innerHTML = '';
 
-    // Create new p5 instance
-    p5InstanceRef.current = new p5((p: p5) => {
-      sketch.sketch(p, containerRef.current!);
-    }, containerRef.current);
+    // Preload fonts, then create p5 instance
+    const container = containerRef.current;
+    preloadFonts().then(() => {
+      if (!container) return;
+
+      // Create new p5 instance after fonts are loaded
+      p5InstanceRef.current = new p5((p: p5) => {
+        sketch.sketch(p, container);
+      }, container);
+    });
 
     return () => {
       if (p5InstanceRef.current) {

@@ -5,7 +5,7 @@ import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution } from '../ut
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 import { drawChar } from '../utils/drawChars';
 
-const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle'];
+const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle', 'Dual Circle TR-BL', 'Dual Circle TL-BR'];
 
 const flowShapesSketch: SketchConfig = {
   id: 'flow-shapes',
@@ -13,7 +13,7 @@ const flowShapesSketch: SketchConfig = {
   description: 'Flowing grid of text with perspective scaling',
   sketch: (p: p5, container: HTMLElement) => {
     const defaults = {
-      text: '////',
+      text: 'senvo',
       resolution: 0,
       flowDirection: 0,
       rows: 20,
@@ -42,11 +42,6 @@ const flowShapesSketch: SketchConfig = {
         // Text input
         .addText('Text', settings.text, (v) => { settings.text = v || '////'; })
 
-        // Resolution & Direction
-        .addDropDown('Resolution', RESOLUTION_LABELS, (v) => {
-          settings.resolution = v.index;
-          setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
-        })
         .addDropDown('Flow Direction', FLOW_DIRECTIONS, (v) => { settings.flowDirection = v.index; })
 
         // Layout
@@ -68,6 +63,11 @@ const flowShapesSketch: SketchConfig = {
 
       // Colors & Actions panel (collapsible, positioned below main panel)
       const colorsPanel = QuickSettings.create(1200, 0, 'Colors & Actions', container)
+        // Resolution & Direction
+        .addDropDown('Resolution', RESOLUTION_LABELS, (v) => {
+          settings.resolution = v.index;
+          setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
+        })
         .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
         .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
         .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'flow-shapes'))
@@ -278,89 +278,110 @@ const flowShapesSketch: SketchConfig = {
       }
     };
 
-    const renderCircle = (g: p5 | p5.Graphics, w: number, h: number) => {
+    const renderCircleFlow = (
+      g: p5 | p5.Graphics,
+      centers: { x: number; y: number }[],
+      maxRadius: number
+    ) => {
       const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, strokeWeight } = settings;
       const textLen = text.length;
       const SA = strokeWeight / 2;
-
-      const centerX = w / 2;
-      const centerY = h / 2;
-      const maxRadius = Math.min(w, h) / 2;
-
-      // linePadding is used as center padding for circle mode
       const centerPadding = linePadding;
 
       const step = (rows * rows + rows) / 2;
       const baseRadiusBlock = (maxRadius - (rows - 1) * lineSpace - centerPadding) / step;
 
-      if (mirror) {
-        // Mirror mode: draw from outside inward (larger chars outside, smaller inside)
-        let outerRadius = maxRadius;
-        for (let j = 0; j < rows; j++) {
-          const charsInRing = (j + 1) * textLen;
-          const baseCharHeight = baseRadiusBlock * (rows - j);
-          const ringRadius = outerRadius - baseCharHeight / 2;
-          const circumference = 2 * Math.PI * ringRadius;
-          const baseCharWidth = circumference / (charsInRing + (charsInRing - 1) * tracking);
-          const charWidth = baseCharWidth * charSize;
-          const charHeight = baseCharHeight * charSize;
-          const angleStep = (2 * Math.PI) / (charsInRing + (charsInRing - 1) * tracking);
-          const scrollAngle = (mover * speedBlock * (rows - j) * 0.01) % (2 * Math.PI);
+      for (const center of centers) {
+        if (mirror) {
+          // Mirror mode: draw from outside inward (larger chars outside, smaller inside)
+          let outerRadius = maxRadius;
+          for (let j = 0; j < rows; j++) {
+            const charsInRing = (j + 1) * textLen;
+            const baseCharHeight = baseRadiusBlock * (rows - j);
+            const ringRadius = outerRadius - baseCharHeight / 2;
+            const circumference = 2 * Math.PI * ringRadius;
+            const baseCharWidth = circumference / (charsInRing + (charsInRing - 1) * tracking);
+            const charWidth = baseCharWidth * charSize;
+            const charHeight = baseCharHeight * charSize;
+            const angleStep = (2 * Math.PI) / (charsInRing + (charsInRing - 1) * tracking);
+            const scrollAngle = (mover * speedBlock * (rows - j) * 0.01) % (2 * Math.PI);
 
-          for (let i = 0; i < j + 1; i++) {
-            for (let k = 0; k < textLen; k++) {
-              const charIndex = i * textLen + k;
-              const baseAngle = charIndex * angleStep * (1 + tracking);
-              const angle = baseAngle + scrollAngle;
+            for (let i = 0; i < j + 1; i++) {
+              for (let k = 0; k < textLen; k++) {
+                const charIndex = i * textLen + k;
+                const baseAngle = charIndex * angleStep * (1 + tracking);
+                const angle = baseAngle + scrollAngle;
 
-              const x = centerX + Math.cos(angle - Math.PI / 2) * ringRadius;
-              const y = centerY + Math.sin(angle - Math.PI / 2) * ringRadius;
+                const x = center.x + Math.cos(angle - Math.PI / 2) * ringRadius;
+                const y = center.y + Math.sin(angle - Math.PI / 2) * ringRadius;
 
-              g.push();
-              g.translate(x, y);
-              g.rotate(angle);
-              g.translate(-charWidth / 2, -charHeight / 2);
-              drawChar(g, text[k], charWidth, charHeight, SA);
-              drawDebugRect(g, charWidth, charHeight);
-              g.pop();
+                g.push();
+                g.translate(x, y);
+                g.rotate(angle);
+                g.translate(-charWidth / 2, -charHeight / 2);
+                drawChar(g, text[k], charWidth, charHeight, SA);
+                drawDebugRect(g, charWidth, charHeight);
+                g.pop();
+              }
             }
+            outerRadius -= baseCharHeight + lineSpace;
           }
-          outerRadius -= baseCharHeight + lineSpace;
-        }
-      } else {
-        // Normal mode: draw from center outward
-        let currentRadius = centerPadding;
-        for (let j = 0; j < rows; j++) {
-          const charsInRing = (j + 1) * textLen;
-          const ringRadius = currentRadius + baseRadiusBlock * (j + 1);
-          const circumference = 2 * Math.PI * ringRadius;
-          const baseCharWidth = circumference / (charsInRing + (charsInRing - 1) * tracking);
-          const baseCharHeight = baseRadiusBlock * (rows - j);
-          const charWidth = baseCharWidth * charSize;
-          const charHeight = baseCharHeight * charSize;
-          const angleStep = (2 * Math.PI) / (charsInRing + (charsInRing - 1) * tracking);
-          const scrollAngle = (mover * speedBlock * (rows - j) * 0.01) % (2 * Math.PI);
+        } else {
+          // Normal mode: draw from center outward
+          let currentRadius = centerPadding;
+          for (let j = 0; j < rows; j++) {
+            const charsInRing = (j + 1) * textLen;
+            const ringRadius = currentRadius + baseRadiusBlock * (j + 1);
+            const circumference = 2 * Math.PI * ringRadius;
+            const baseCharWidth = circumference / (charsInRing + (charsInRing - 1) * tracking);
+            const baseCharHeight = baseRadiusBlock * (rows - j);
+            const charWidth = baseCharWidth * charSize;
+            const charHeight = baseCharHeight * charSize;
+            const angleStep = (2 * Math.PI) / (charsInRing + (charsInRing - 1) * tracking);
+            const scrollAngle = (mover * speedBlock * (rows - j) * 0.01) % (2 * Math.PI);
 
-          for (let i = 0; i < j + 1; i++) {
-            for (let k = 0; k < textLen; k++) {
-              const charIndex = i * textLen + k;
-              const baseAngle = charIndex * angleStep * (1 + tracking);
-              const angle = baseAngle - scrollAngle;
+            for (let i = 0; i < j + 1; i++) {
+              for (let k = 0; k < textLen; k++) {
+                const charIndex = i * textLen + k;
+                const baseAngle = charIndex * angleStep * (1 + tracking);
+                const angle = baseAngle - scrollAngle;
 
-              const x = centerX + Math.cos(angle - Math.PI / 2) * ringRadius;
-              const y = centerY + Math.sin(angle - Math.PI / 2) * ringRadius;
+                const x = center.x + Math.cos(angle - Math.PI / 2) * ringRadius;
+                const y = center.y + Math.sin(angle - Math.PI / 2) * ringRadius;
 
-              g.push();
-              g.translate(x, y);
-              g.rotate(angle);
-              g.translate(-charWidth / 2, -charHeight / 2);
-              drawChar(g, text[k], charWidth, charHeight, SA);
-              drawDebugRect(g, charWidth, charHeight);
-              g.pop();
+                g.push();
+                g.translate(x, y);
+                g.rotate(angle);
+                g.translate(-charWidth / 2, -charHeight / 2);
+                drawChar(g, text[k], charWidth, charHeight, SA);
+                drawDebugRect(g, charWidth, charHeight);
+                g.pop();
+              }
             }
+            currentRadius += baseCharHeight + lineSpace;
           }
-          currentRadius += baseCharHeight + lineSpace;
         }
+      }
+    };
+
+    const renderCircle = (g: p5 | p5.Graphics, w: number, h: number) => {
+      renderCircleFlow(g, [{ x: w / 2, y: h / 2 }], Math.min(w, h) / 2);
+    };
+
+    const renderDualCircle = (g: p5 | p5.Graphics, w: number, h: number, corners: 'TR-BL' | 'TL-BR') => {
+      const centers = corners === 'TR-BL'
+        ? [{ x: w, y: 0 }, { x: 0, y: h }]
+        : [{ x: 0, y: 0 }, { x: w, y: h }];
+
+      // For dual circles, apply scale from each corner center individually
+      // so the corners stay fixed
+      for (const center of centers) {
+        g.push();
+        g.translate(center.x, center.y);
+        g.scale(settings.scale);
+        g.translate(-center.x, -center.y);
+        renderCircleFlow(g, [center], Math.max(w, h) / 2);
+        g.pop();
       }
     };
 
@@ -372,20 +393,27 @@ const flowShapesSketch: SketchConfig = {
       g.strokeCap(p.ROUND);
       g.strokeJoin(p.ROUND);
 
-      // Apply global scale from center
-      g.push();
-      g.translate(w / 2, h / 2);
-      g.scale(settings.scale);
-      g.translate(-w / 2, -h / 2);
-
-      if (settings.flowDirection === 0) {
-        renderHorizontal(g, w, h);
-      } else if (settings.flowDirection === 1) {
-        renderVertical(g, w, h);
+      // Dual circles handle their own scaling from corners
+      if (settings.flowDirection === 3) {
+        renderDualCircle(g, w, h, 'TR-BL');
+      } else if (settings.flowDirection === 4) {
+        renderDualCircle(g, w, h, 'TL-BR');
       } else {
-        renderCircle(g, w, h);
+        // Apply global scale from center for other flows
+        g.push();
+        g.translate(w / 2, h / 2);
+        g.scale(settings.scale);
+        g.translate(-w / 2, -h / 2);
+
+        if (settings.flowDirection === 0) {
+          renderHorizontal(g, w, h);
+        } else if (settings.flowDirection === 1) {
+          renderVertical(g, w, h);
+        } else {
+          renderCircle(g, w, h);
+        }
+        g.pop();
       }
-      g.pop();
     };
 
     const ctx = {

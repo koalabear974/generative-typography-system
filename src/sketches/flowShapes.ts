@@ -5,7 +5,7 @@ import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution } from '../ut
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 import { drawChar } from '../utils/drawChars';
 
-const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle', 'Dual Circle TR-BL', 'Dual Circle TL-BR', 'Arc Bottom', 'Vertical Arcs'];
+const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle', 'Dual Circle TR-BL', 'Dual Circle TL-BR', 'Arc Bottom', 'Vertical Arcs', 'Horizontal Split', 'Vertical Split'];
 
 const flowShapesSketch: SketchConfig = {
   id: 'flow-shapes',
@@ -15,7 +15,7 @@ const flowShapesSketch: SketchConfig = {
     const defaults = {
       text: 'senvo',
       resolution: 0,
-      flowDirection: 6,
+      flowDirection: 0,
       rows: 20,
       speed: 0.02,
       scale: 1,
@@ -529,6 +529,208 @@ const flowShapesSketch: SketchConfig = {
       }
     };
 
+    const renderHorizontalSplit = (g: p5 | p5.Graphics, w: number, h: number) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed, strokeWeight } = settings;
+      const textLen = text.length;
+      const SA = strokeWeight / 2;
+
+      const halfW = w / 2;
+      const step = (rows * rows + rows) / 2;
+      // Use full height for each half (like non-mirror horizontal mode)
+      const baseYBlock = (h - (rows - 1) * lineSpace) / step;
+
+      // Draw left half - big chars at top, small at bottom (j=0 is biggest)
+      // Use clipping to contain within left half
+      g.push();
+      g.drawingContext.save();
+      g.drawingContext.beginPath();
+      g.drawingContext.rect(0, 0, halfW, h);
+      g.drawingContext.clip();
+
+      let currentY = 0;
+      for (let j = 0; j < rows; j++) {
+        const charsInRow = (j + 1) * textLen;
+        const baseTypeX = halfW / (charsInRow + (charsInRow - 1) * tracking);
+        const track = baseTypeX * tracking;
+        const baseTypeY = baseYBlock * (rows - j);
+        const typeX = baseTypeX * charSize;
+        const typeY = baseTypeY * charSize;
+        const totalWidth = halfW + track;
+        const scrollOffset = (mover * speedBlock * (rows - j)) % totalWidth;
+
+        for (let i = 0; i < j + 1; i++) {
+          for (let k = 0; k < textLen; k++) {
+            const baseX = k * baseTypeX + k * track + textLen * baseTypeX * i + textLen * track * i;
+
+            g.push();
+            g.translate(baseX - scrollOffset, currentY);
+            drawChar(g, text[k], typeX, typeY, SA);
+            drawDebugRect(g, typeX, typeY);
+            g.pop();
+
+            if (speedBlock > 0) {
+              g.push();
+              g.translate(baseX - scrollOffset + totalWidth, currentY);
+              drawChar(g, text[k], typeX, typeY, SA);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+            }
+          }
+        }
+        currentY += baseTypeY + lineSpace + linePadding;
+      }
+
+      g.drawingContext.restore();
+      g.pop();
+
+      // Draw right half - small chars at top, big at bottom (reversed order)
+      // Use clipping to contain within right half
+      g.push();
+      g.drawingContext.save();
+      g.drawingContext.beginPath();
+      g.drawingContext.rect(halfW, 0, halfW, h);
+      g.drawingContext.clip();
+
+      currentY = 0;
+      for (let j = rows - 1; j >= 0; j--) {
+        const charsInRow = (j + 1) * textLen;
+        const baseTypeX = halfW / (charsInRow + (charsInRow - 1) * tracking);
+        const track = baseTypeX * tracking;
+        const baseTypeY = baseYBlock * (rows - j);
+        const typeX = baseTypeX * charSize;
+        const typeY = baseTypeY * charSize;
+        const totalWidth = halfW + track;
+        const scrollOffset = (mover * speedBlock * (rows - j)) % totalWidth;
+        const offsetX = mirrorSpeed ? scrollOffset : -scrollOffset;
+        const wrapOffset = mirrorSpeed ? -totalWidth : totalWidth;
+
+        for (let i = 0; i < j + 1; i++) {
+          for (let k = 0; k < textLen; k++) {
+            const baseX = k * baseTypeX + k * track + textLen * baseTypeX * i + textLen * track * i;
+
+            g.push();
+            g.translate(halfW + baseX + offsetX, currentY);
+            drawChar(g, text[k], typeX, typeY, SA);
+            drawDebugRect(g, typeX, typeY);
+            g.pop();
+
+            if (speedBlock > 0) {
+              g.push();
+              g.translate(halfW + baseX + offsetX + wrapOffset, currentY);
+              drawChar(g, text[k], typeX, typeY, SA);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+            }
+          }
+        }
+        currentY += baseTypeY + lineSpace + linePadding;
+      }
+
+      g.drawingContext.restore();
+      g.pop();
+    };
+
+    const renderVerticalSplit = (g: p5 | p5.Graphics, w: number, h: number) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed, strokeWeight } = settings;
+      const textLen = text.length;
+      const SA = strokeWeight / 2;
+
+      const halfH = h / 2;
+      const step = (rows * rows + rows) / 2;
+      // Use full width for each half (like non-mirror vertical mode)
+      const baseXBlock = (w - (rows - 1) * lineSpace) / step;
+
+      // Draw top half - big chars at left, small at right (j=0 is biggest)
+      // Use clipping to contain within top half
+      g.push();
+      g.drawingContext.save();
+      g.drawingContext.beginPath();
+      g.drawingContext.rect(0, 0, w, halfH);
+      g.drawingContext.clip();
+
+      let currentX = 0;
+      for (let j = 0; j < rows; j++) {
+        const charsInCol = (j + 1) * textLen;
+        const baseTypeY = halfH / (charsInCol + (charsInCol - 1) * tracking);
+        const track = baseTypeY * tracking;
+        const baseTypeX = baseXBlock * (rows - j);
+        const typeX = baseTypeX * charSize;
+        const typeY = baseTypeY * charSize;
+        const totalHeight = halfH + track;
+        const scrollOffset = (mover * speedBlock * (rows - j)) % totalHeight;
+
+        for (let i = 0; i < j + 1; i++) {
+          for (let k = 0; k < textLen; k++) {
+            const baseY = k * baseTypeY + k * track + textLen * baseTypeY * i + textLen * track * i;
+
+            g.push();
+            g.translate(currentX, baseY - scrollOffset);
+            drawChar(g, text[k], typeX, typeY, SA);
+            drawDebugRect(g, typeX, typeY);
+            g.pop();
+
+            if (speedBlock > 0) {
+              g.push();
+              g.translate(currentX, baseY - scrollOffset + totalHeight);
+              drawChar(g, text[k], typeX, typeY, SA);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+            }
+          }
+        }
+        currentX += baseTypeX + lineSpace + linePadding;
+      }
+
+      g.drawingContext.restore();
+      g.pop();
+
+      // Draw bottom half - small chars at left, big at right (reversed order)
+      // Use clipping to contain within bottom half
+      g.push();
+      g.drawingContext.save();
+      g.drawingContext.beginPath();
+      g.drawingContext.rect(0, halfH, w, halfH);
+      g.drawingContext.clip();
+
+      currentX = 0;
+      for (let j = rows - 1; j >= 0; j--) {
+        const charsInCol = (j + 1) * textLen;
+        const baseTypeY = halfH / (charsInCol + (charsInCol - 1) * tracking);
+        const track = baseTypeY * tracking;
+        const baseTypeX = baseXBlock * (rows - j);
+        const typeX = baseTypeX * charSize;
+        const typeY = baseTypeY * charSize;
+        const totalHeight = halfH + track;
+        const scrollOffset = (mover * speedBlock * (rows - j)) % totalHeight;
+        const offsetY = mirrorSpeed ? scrollOffset : -scrollOffset;
+        const wrapOffset = mirrorSpeed ? -totalHeight : totalHeight;
+
+        for (let i = 0; i < j + 1; i++) {
+          for (let k = 0; k < textLen; k++) {
+            const baseY = k * baseTypeY + k * track + textLen * baseTypeY * i + textLen * track * i;
+
+            g.push();
+            g.translate(currentX, halfH + baseY + offsetY);
+            drawChar(g, text[k], typeX, typeY, SA);
+            drawDebugRect(g, typeX, typeY);
+            g.pop();
+
+            if (speedBlock > 0) {
+              g.push();
+              g.translate(currentX, halfH + baseY + offsetY + wrapOffset);
+              drawChar(g, text[k], typeX, typeY, SA);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+            }
+          }
+        }
+        currentX += baseTypeX + lineSpace + linePadding;
+      }
+
+      g.drawingContext.restore();
+      g.pop();
+    };
+
     const renderDualCircle = (g: p5 | p5.Graphics, w: number, h: number, corners: 'TR-BL' | 'TL-BR') => {
       const centers = corners === 'TR-BL'
         ? [{ x: w, y: 0 }, { x: 0, y: h }]
@@ -574,8 +776,12 @@ const flowShapesSketch: SketchConfig = {
           renderCircle(g, w, h);
         } else if (settings.flowDirection === 5) {
           renderArcBottom(g, w, h);
-        } else {
+        } else if (settings.flowDirection === 6) {
           renderVerticalArcs(g, w, h);
+        } else if (settings.flowDirection === 7) {
+          renderHorizontalSplit(g, w, h);
+        } else {
+          renderVerticalSplit(g, w, h);
         }
         g.pop();
       }

@@ -5,7 +5,7 @@ import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution } from '../ut
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 import { drawChar } from '../utils/drawChars';
 
-const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle', 'Dual Circle TR-BL', 'Dual Circle TL-BR', 'Arc Bottom'];
+const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle', 'Dual Circle TR-BL', 'Dual Circle TL-BR', 'Arc Bottom', 'Vertical Arcs'];
 
 const flowShapesSketch: SketchConfig = {
   id: 'flow-shapes',
@@ -15,7 +15,7 @@ const flowShapesSketch: SketchConfig = {
     const defaults = {
       text: 'senvo',
       resolution: 0,
-      flowDirection: 0,
+      flowDirection: 6,
       rows: 20,
       speed: 0.02,
       scale: 1,
@@ -375,7 +375,6 @@ const flowShapesSketch: SketchConfig = {
       // Arcs go from bottom-left corner to bottom-right corner, curving upward
       // We'll use elliptical interpolation between the two corners
       const leftX = 0;
-      const rightX = w;
       const bottomY = h;
 
       const step = (rows * rows + rows) / 2;
@@ -471,6 +470,65 @@ const flowShapesSketch: SketchConfig = {
       }
     };
 
+    const renderVerticalArcs = (g: p5 | p5.Graphics, w: number, h: number) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, strokeWeight } = settings;
+      const textLen = text.length;
+      const SA = strokeWeight / 2;
+
+      // All circles are equal, lineSpace controls circle width
+      const circleHeight = (h * 2) / 3;
+      const baseCircleWidth = w / rows;
+      const circleWidth = baseCircleWidth + lineSpace*2;
+      const radiusX = circleWidth / 2;
+      const radiusY = circleHeight / 2;
+
+      // Repeat text 10 times around each circle
+      const textRepeat = 8;
+      const charsInCircle = textLen * textRepeat;
+      const circumference = 2 * Math.PI * Math.sqrt((radiusX * radiusX + radiusY * radiusY) / 2);
+      // Fixed char height, not affected by tracking
+      const baseCharHeight = circumference / charsInCircle;
+      const charWidth = circleWidth * charSize *0.3;
+      const charHeight = baseCharHeight * charSize * 2.5 *0.3;
+      // Angle step includes tracking for spacing between letters
+      const angleStep = (2 * Math.PI) / charsInCircle;
+
+      // linePadding controls spacing between circle centers
+      const circleSpacing = baseCircleWidth + linePadding;
+      // Calculate total width and offset to center all circles
+      const totalWidth = circleSpacing * rows;
+      const offsetX = (w - totalWidth) / 2 + circleSpacing / 2;
+
+      for (let j = 0; j < rows; j++) {
+        const circleCenterX = offsetX + j * circleSpacing;
+        const circleCenterY = h / 2;
+        const scrollAngle = (mover * speedBlock * 0.01) % (2 * Math.PI);
+        const direction = mirror ? 1 : -1;
+
+        for (let i = 0; i < charsInCircle; i++) {
+          const baseAngle = i * angleStep + i * tracking * 0.01 - Math.PI / 2;
+          const angle = baseAngle + direction * scrollAngle;
+
+          const x = circleCenterX + Math.cos(angle) * radiusX;
+          const y = circleCenterY + Math.sin(angle) * radiusY;
+
+          // Tangent angle for ellipse
+          const tangentAngle = Math.atan2(
+            Math.cos(angle) * radiusY,
+            -Math.sin(angle) * radiusX
+          );
+
+          g.push();
+          g.translate(x, y);
+          g.rotate(tangentAngle);
+          g.translate(-charWidth / 2, -charHeight / 2);
+          drawChar(g, text[i % textLen], charWidth, charHeight, SA);
+          drawDebugRect(g, charWidth, charHeight);
+          g.pop();
+        }
+      }
+    };
+
     const renderDualCircle = (g: p5 | p5.Graphics, w: number, h: number, corners: 'TR-BL' | 'TL-BR') => {
       const centers = corners === 'TR-BL'
         ? [{ x: w, y: 0 }, { x: 0, y: h }]
@@ -514,8 +572,10 @@ const flowShapesSketch: SketchConfig = {
           renderVertical(g, w, h);
         } else if (settings.flowDirection === 2) {
           renderCircle(g, w, h);
-        } else {
+        } else if (settings.flowDirection === 5) {
           renderArcBottom(g, w, h);
+        } else {
+          renderVerticalArcs(g, w, h);
         }
         g.pop();
       }

@@ -5,19 +5,20 @@ import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution } from '../ut
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 import { drawChar } from '../utils/drawChars';
 
-const FLOW_DIRECTIONS = ['Horizontal', 'Vertical'];
+const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle'];
 
 const flowShapesSketch: SketchConfig = {
   id: 'flow-shapes',
   name: 'Flow Shapes',
   description: 'Flowing grid of text with perspective scaling',
   sketch: (p: p5, container: HTMLElement) => {
-    const settings = {
+    const defaults = {
       text: '////',
       resolution: 0,
       flowDirection: 0,
       rows: 20,
       speed: 0.02,
+      scale: 1,
       charSize: 1,
       lineSpace: 5,
       linePadding: 0,
@@ -30,11 +31,14 @@ const flowShapesSketch: SketchConfig = {
       strokeColor: '#ffffff',
     };
 
+    const settings = { ...defaults };
+
     // ============================================
     // QUICK SETTINGS PANEL CONFIGURATION
     // ============================================
     const setupQuickSettings = (setDisplayScale: (scale: number) => void) => {
-      QuickSettings.create(0, 0, 'Flow Shapes', container)
+      // Main settings panel
+      const panel = QuickSettings.create(0, 0, 'Flow Shapes', container)
         // Text input
         .addText('Text', settings.text, (v) => { settings.text = v || '////'; })
 
@@ -50,23 +54,44 @@ const flowShapesSketch: SketchConfig = {
         .addRange('Speed', 0, 2, settings.speed, 0.01, (v) => { settings.speed = v; })
 
         // Size & Spacing
+        .addRange('Scale', 0.1, 3, settings.scale, 0.01, (v) => { settings.scale = v; })
         .addRange('Char Size', 0.1, 2, settings.charSize, 0.01, (v) => { settings.charSize = v; })
         .addRange('Line Space', -40, 40, settings.lineSpace, 1, (v) => { settings.lineSpace = v; })
-        .addRange('Line Padding', -100, 200, settings.linePadding, 1, (v) => { settings.linePadding = v; })
-        .addRange('Stroke Weight', 0.5, 4, settings.strokeWeight, 0.5, (v) => { settings.strokeWeight = v; })
+        .addRange('Line/Center Padding', -100, 200, settings.linePadding, 1, (v) => { settings.linePadding = v; })
+        // .addRange('Stroke Weight', 0.5, 4, settings.strokeWeight, 0.5, (v) => { settings.strokeWeight = v; })
         .addRange('Letter Spacing', 0, 5, settings.tracking, 0.01, (v) => { settings.tracking = v; })
 
         // Toggles
         .addBoolean('Mirror', settings.mirror, (v) => { settings.mirror = v; })
         .addBoolean('Mirror Speed', settings.mirrorSpeed, (v) => { settings.mirrorSpeed = v; })
-        .addBoolean('Debug Grid', settings.debugGrid, (v) => { settings.debugGrid = v; })
+        .addBoolean('Debug Grid', settings.debugGrid, (v) => { settings.debugGrid = v; });
 
-        // Colors
+      // Colors & Actions panel (collapsible, positioned below main panel)
+      const colorsPanel = QuickSettings.create(1200, 0, 'Colors & Actions', container)
         .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
         .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
-
-        // Actions
-        .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'flow-shapes'));
+        .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'flow-shapes'))
+        .addButton('Reset', () => {
+          Object.assign(settings, defaults);
+          panel.setValue('Text', defaults.text);
+          panel.setValue('Resolution', defaults.resolution);
+          panel.setValue('Flow Direction', defaults.flowDirection);
+          panel.setValue('Rows', defaults.rows);
+          panel.setValue('Speed', defaults.speed);
+          panel.setValue('Scale', defaults.scale);
+          panel.setValue('Char Size', defaults.charSize);
+          panel.setValue('Line Space', defaults.lineSpace);
+          panel.setValue('Line/Center Padding', defaults.linePadding);
+          // panel.setValue('Stroke Weight', defaults.strokeWeight);
+          panel.setValue('Letter Spacing', defaults.tracking);
+          panel.setValue('Mirror', defaults.mirror);
+          panel.setValue('Mirror Speed', defaults.mirrorSpeed);
+          panel.setValue('Debug Grid', defaults.debugGrid);
+          colorsPanel.setValue('Background', defaults.bgColor);
+          colorsPanel.setValue('Stroke', defaults.strokeColor);
+        })
+        .setCollapsible(true)
+        .collapse();
     };
 
 
@@ -253,6 +278,92 @@ const flowShapesSketch: SketchConfig = {
       }
     };
 
+    const renderCircle = (g: p5 | p5.Graphics, w: number, h: number) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, strokeWeight } = settings;
+      const textLen = text.length;
+      const SA = strokeWeight / 2;
+
+      const centerX = w / 2;
+      const centerY = h / 2;
+      const maxRadius = Math.min(w, h) / 2;
+
+      // linePadding is used as center padding for circle mode
+      const centerPadding = linePadding;
+
+      const step = (rows * rows + rows) / 2;
+      const baseRadiusBlock = (maxRadius - (rows - 1) * lineSpace - centerPadding) / step;
+
+      if (mirror) {
+        // Mirror mode: draw from outside inward (larger chars outside, smaller inside)
+        let outerRadius = maxRadius;
+        for (let j = 0; j < rows; j++) {
+          const charsInRing = (j + 1) * textLen;
+          const baseCharHeight = baseRadiusBlock * (rows - j);
+          const ringRadius = outerRadius - baseCharHeight / 2;
+          const circumference = 2 * Math.PI * ringRadius;
+          const baseCharWidth = circumference / (charsInRing + (charsInRing - 1) * tracking);
+          const charWidth = baseCharWidth * charSize;
+          const charHeight = baseCharHeight * charSize;
+          const angleStep = (2 * Math.PI) / (charsInRing + (charsInRing - 1) * tracking);
+          const scrollAngle = (mover * speedBlock * (rows - j) * 0.01) % (2 * Math.PI);
+
+          for (let i = 0; i < j + 1; i++) {
+            for (let k = 0; k < textLen; k++) {
+              const charIndex = i * textLen + k;
+              const baseAngle = charIndex * angleStep * (1 + tracking);
+              const angle = baseAngle + scrollAngle;
+
+              const x = centerX + Math.cos(angle - Math.PI / 2) * ringRadius;
+              const y = centerY + Math.sin(angle - Math.PI / 2) * ringRadius;
+
+              g.push();
+              g.translate(x, y);
+              g.rotate(angle);
+              g.translate(-charWidth / 2, -charHeight / 2);
+              drawChar(g, text[k], charWidth, charHeight, SA);
+              drawDebugRect(g, charWidth, charHeight);
+              g.pop();
+            }
+          }
+          outerRadius -= baseCharHeight + lineSpace;
+        }
+      } else {
+        // Normal mode: draw from center outward
+        let currentRadius = centerPadding;
+        for (let j = 0; j < rows; j++) {
+          const charsInRing = (j + 1) * textLen;
+          const ringRadius = currentRadius + baseRadiusBlock * (j + 1);
+          const circumference = 2 * Math.PI * ringRadius;
+          const baseCharWidth = circumference / (charsInRing + (charsInRing - 1) * tracking);
+          const baseCharHeight = baseRadiusBlock * (rows - j);
+          const charWidth = baseCharWidth * charSize;
+          const charHeight = baseCharHeight * charSize;
+          const angleStep = (2 * Math.PI) / (charsInRing + (charsInRing - 1) * tracking);
+          const scrollAngle = (mover * speedBlock * (rows - j) * 0.01) % (2 * Math.PI);
+
+          for (let i = 0; i < j + 1; i++) {
+            for (let k = 0; k < textLen; k++) {
+              const charIndex = i * textLen + k;
+              const baseAngle = charIndex * angleStep * (1 + tracking);
+              const angle = baseAngle - scrollAngle;
+
+              const x = centerX + Math.cos(angle - Math.PI / 2) * ringRadius;
+              const y = centerY + Math.sin(angle - Math.PI / 2) * ringRadius;
+
+              g.push();
+              g.translate(x, y);
+              g.rotate(angle);
+              g.translate(-charWidth / 2, -charHeight / 2);
+              drawChar(g, text[k], charWidth, charHeight, SA);
+              drawDebugRect(g, charWidth, charHeight);
+              g.pop();
+            }
+          }
+          currentRadius += baseCharHeight + lineSpace;
+        }
+      }
+    };
+
     const renderScene = (g: p5 | p5.Graphics, w: number, h: number) => {
       g.background(settings.bgColor);
       g.noFill();
@@ -261,11 +372,18 @@ const flowShapesSketch: SketchConfig = {
       g.strokeCap(p.ROUND);
       g.strokeJoin(p.ROUND);
 
+      // Apply global scale from center
       g.push();
+      g.translate(w / 2, h / 2);
+      g.scale(settings.scale);
+      g.translate(-w / 2, -h / 2);
+
       if (settings.flowDirection === 0) {
         renderHorizontal(g, w, h);
-      } else {
+      } else if (settings.flowDirection === 1) {
         renderVertical(g, w, h);
+      } else {
+        renderCircle(g, w, h);
       }
       g.pop();
     };

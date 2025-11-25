@@ -541,11 +541,12 @@ const flowShapesSketch: SketchConfig = {
 
       // Draw left half - big chars at top, small at bottom (j=0 is biggest)
       // Use clipping to contain within left half
+      const ctx = g.drawingContext as CanvasRenderingContext2D;
       g.push();
-      g.drawingContext.save();
-      g.drawingContext.beginPath();
-      g.drawingContext.rect(0, 0, halfW, h);
-      g.drawingContext.clip();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, halfW, h);
+      ctx.clip();
 
       let currentY = 0;
       for (let j = 0; j < rows; j++) {
@@ -580,16 +581,16 @@ const flowShapesSketch: SketchConfig = {
         currentY += baseTypeY + lineSpace + linePadding;
       }
 
-      g.drawingContext.restore();
+      ctx.restore();
       g.pop();
 
       // Draw right half - small chars at top, big at bottom (reversed order)
       // Use clipping to contain within right half
       g.push();
-      g.drawingContext.save();
-      g.drawingContext.beginPath();
-      g.drawingContext.rect(halfW, 0, halfW, h);
-      g.drawingContext.clip();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(halfW, 0, halfW, h);
+      ctx.clip();
 
       currentY = 0;
       for (let j = rows - 1; j >= 0; j--) {
@@ -626,7 +627,7 @@ const flowShapesSketch: SketchConfig = {
         currentY += baseTypeY + lineSpace + linePadding;
       }
 
-      g.drawingContext.restore();
+      ctx.restore();
       g.pop();
     };
 
@@ -642,11 +643,12 @@ const flowShapesSketch: SketchConfig = {
 
       // Draw top half - big chars at left, small at right (j=0 is biggest)
       // Use clipping to contain within top half
+      const ctx = g.drawingContext as CanvasRenderingContext2D;
       g.push();
-      g.drawingContext.save();
-      g.drawingContext.beginPath();
-      g.drawingContext.rect(0, 0, w, halfH);
-      g.drawingContext.clip();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, halfH);
+      ctx.clip();
 
       let currentX = 0;
       for (let j = 0; j < rows; j++) {
@@ -681,16 +683,16 @@ const flowShapesSketch: SketchConfig = {
         currentX += baseTypeX + lineSpace + linePadding;
       }
 
-      g.drawingContext.restore();
+      ctx.restore();
       g.pop();
 
       // Draw bottom half - small chars at left, big at right (reversed order)
       // Use clipping to contain within bottom half
       g.push();
-      g.drawingContext.save();
-      g.drawingContext.beginPath();
-      g.drawingContext.rect(0, halfH, w, halfH);
-      g.drawingContext.clip();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, halfH, w, halfH);
+      ctx.clip();
 
       currentX = 0;
       for (let j = rows - 1; j >= 0; j--) {
@@ -727,7 +729,7 @@ const flowShapesSketch: SketchConfig = {
         currentX += baseTypeX + lineSpace + linePadding;
       }
 
-      g.drawingContext.restore();
+      ctx.restore();
       g.pop();
     };
 

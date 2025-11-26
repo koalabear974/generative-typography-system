@@ -45,6 +45,7 @@ const flowShapesTypoSketch: SketchConfig = {
       tracking: 2,
       mirror: false,
       mirrorSpeed: false,
+      letterGrowth: true,
       debugGrid: false,
       bgColor: '#000000',
       strokeColor: '#ffffff',
@@ -98,14 +99,13 @@ const flowShapesTypoSketch: SketchConfig = {
         .addRange('Char Size', 0.1, 2, settings.charSize, 0.01, (v) => { settings.charSize = v; })
         .addRange('Line Space', -40, 40, settings.lineSpace, 1, (v) => { settings.lineSpace = v; })
         .addRange('Line/Center Padding', -100, 200, settings.linePadding, 1, (v) => { settings.linePadding = v; })
-        .addRange('Stroke Weight', 0.5, 4, settings.strokeWeight, 0.5, (v) => { settings.strokeWeight = v; })
         .addRange('Letter Spacing', 0, 5, settings.tracking, 0.01, (v) => { settings.tracking = v; })
 
         // Toggles
+        .addBoolean('Letter Growth', settings.letterGrowth, (v) => { settings.letterGrowth = v; })
         .addBoolean('Fill Text', settings.fillText, (v) => { settings.fillText = v; })
         .addBoolean('Mirror', settings.mirror, (v) => { settings.mirror = v; })
         .addBoolean('Mirror Speed', settings.mirrorSpeed, (v) => { settings.mirrorSpeed = v; })
-        .addBoolean('Debug Grid', settings.debugGrid, (v) => { settings.debugGrid = v; });
 
       // Colors & Actions panel (collapsible, positioned below main panel)
       const colorsPanel = QuickSettings.create(200, 0, 'Colors & Actions', container)
@@ -129,12 +129,11 @@ const flowShapesTypoSketch: SketchConfig = {
           panel.setValue('Char Size', defaults.charSize);
           panel.setValue('Line Space', defaults.lineSpace);
           panel.setValue('Line/Center Padding', defaults.linePadding);
-          panel.setValue('Stroke Weight', defaults.strokeWeight);
           panel.setValue('Letter Spacing', defaults.tracking);
+          panel.setValue('Letter Growth', defaults.letterGrowth);
           panel.setValue('Fill Text', defaults.fillText);
           panel.setValue('Mirror', defaults.mirror);
           panel.setValue('Mirror Speed', defaults.mirrorSpeed);
-          panel.setValue('Debug Grid', defaults.debugGrid);
           colorsPanel.setValue('Background', defaults.bgColor);
           colorsPanel.setValue('Stroke', defaults.strokeColor);
         })
@@ -157,13 +156,15 @@ const flowShapesTypoSketch: SketchConfig = {
     };
 
     const renderHorizontal = (g: p5 | p5.Graphics, w: number, h: number) => {
-      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, mirrorSpeed } = settings;
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, mirrorSpeed, letterGrowth } = settings;
       const textLen = text.length;
 
       const step = (rows * rows + rows) / 2;
       const baseYBlock = mirror
         ? (h - rows * lineSpace * 2) / (step * 2)
         : (h - (rows - 1) * lineSpace) / step;
+      // Uniform size when letterGrowth is off
+      const uniformBaseY = (h - (rows - 1) * lineSpace) / rows;
 
       // Draw top half
       let currentY = 0;
@@ -171,7 +172,7 @@ const flowShapesTypoSketch: SketchConfig = {
         const charsInRow = (j + 1) * textLen;
         const baseTypeX = w / (charsInRow + (charsInRow - 1) * tracking);
         const track = baseTypeX * tracking;
-        const baseTypeY = baseYBlock * (rows - j);
+        const baseTypeY = letterGrowth ? baseYBlock * (rows - j) : uniformBaseY;
         const typeX = baseTypeX * charSize;
         const typeY = baseTypeY * charSize;
         const totalWidth = w + track;
@@ -206,7 +207,7 @@ const flowShapesTypoSketch: SketchConfig = {
           const charsInRow = (j + 1) * textLen;
           const baseTypeX = w / (charsInRow + (charsInRow - 1) * tracking);
           const track = baseTypeX * tracking;
-          const baseTypeY = baseYBlock * (rows - j);
+          const baseTypeY = letterGrowth ? baseYBlock * (rows - j) : uniformBaseY;
           const typeX = baseTypeX * charSize;
           const typeY = baseTypeY * charSize;
           const totalWidth = w + track;
@@ -240,13 +241,15 @@ const flowShapesTypoSketch: SketchConfig = {
     };
 
     const renderVertical = (g: p5 | p5.Graphics, w: number, h: number) => {
-      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, mirrorSpeed } = settings;
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, mirrorSpeed, letterGrowth } = settings;
       const textLen = text.length;
 
       const step = (rows * rows + rows) / 2;
       const baseXBlock = mirror
         ? (w - rows * lineSpace * 2) / (step * 2)
         : (w - (rows - 1) * lineSpace) / step;
+      // Uniform size when letterGrowth is off
+      const uniformBaseX = (w - (rows - 1) * lineSpace) / rows;
 
       // Draw left half
       let currentX = 0;
@@ -254,7 +257,7 @@ const flowShapesTypoSketch: SketchConfig = {
         const charsInCol = (j + 1) * textLen;
         const baseTypeY = h / (charsInCol + (charsInCol - 1) * tracking);
         const track = baseTypeY * tracking;
-        const baseTypeX = baseXBlock * (rows - j);
+        const baseTypeX = letterGrowth ? baseXBlock * (rows - j) : uniformBaseX;
         const typeX = baseTypeX * charSize;
         const typeY = baseTypeY * charSize;
         const totalHeight = h + track;
@@ -289,7 +292,7 @@ const flowShapesTypoSketch: SketchConfig = {
           const charsInCol = (j + 1) * textLen;
           const baseTypeY = h / (charsInCol + (charsInCol - 1) * tracking);
           const track = baseTypeY * tracking;
-          const baseTypeX = baseXBlock * (rows - j);
+          const baseTypeX = letterGrowth ? baseXBlock * (rows - j) : uniformBaseX;
           const typeX = baseTypeX * charSize;
           const typeY = baseTypeY * charSize;
           const totalHeight = h + track;
@@ -327,19 +330,21 @@ const flowShapesTypoSketch: SketchConfig = {
       centers: { x: number; y: number }[],
       maxRadius: number
     ) => {
-      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror } = settings;
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, letterGrowth } = settings;
       const textLen = text.length;
       const centerPadding = linePadding;
 
       const step = (rows * rows + rows) / 2;
       const baseRadiusBlock = (maxRadius - (rows - 1) * lineSpace - centerPadding) / step;
+      // Uniform size when letterGrowth is off
+      const uniformBaseHeight = (maxRadius - (rows - 1) * lineSpace - centerPadding) / rows;
 
       for (const center of centers) {
         if (mirror) {
           let outerRadius = maxRadius;
           for (let j = 0; j < rows; j++) {
             const charsInRing = (j + 1) * textLen;
-            const baseCharHeight = baseRadiusBlock * (rows - j);
+            const baseCharHeight = letterGrowth ? baseRadiusBlock * (rows - j) : uniformBaseHeight;
             const ringRadius = outerRadius - baseCharHeight / 2;
             const circumference = 2 * Math.PI * ringRadius;
             const baseCharWidth = circumference / (charsInRing + (charsInRing - 1) * tracking);
@@ -375,7 +380,7 @@ const flowShapesTypoSketch: SketchConfig = {
             const ringRadius = currentRadius + baseRadiusBlock * (j + 1);
             const circumference = 2 * Math.PI * ringRadius;
             const baseCharWidth = circumference / (charsInRing + (charsInRing - 1) * tracking);
-            const baseCharHeight = baseRadiusBlock * (rows - j);
+            const baseCharHeight = letterGrowth ? baseRadiusBlock * (rows - j) : uniformBaseHeight;
             const charWidth = baseCharWidth * charSize;
             const charHeight = baseCharHeight * charSize;
             const angleStep = (2 * Math.PI) / (charsInRing + (charsInRing - 1) * tracking);
@@ -410,7 +415,7 @@ const flowShapesTypoSketch: SketchConfig = {
     };
 
     const renderArcBottom = (g: p5 | p5.Graphics, w: number, h: number) => {
-      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror } = settings;
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, letterGrowth } = settings;
       const textLen = text.length;
 
       const leftX = 0;
@@ -418,12 +423,14 @@ const flowShapesTypoSketch: SketchConfig = {
 
       const step = (rows * rows + rows) / 2;
       const heightStep = (h - lineSpace * (rows - 1) - linePadding) / step;
+      // Uniform size when letterGrowth is off
+      const uniformHeightStep = (h - lineSpace * (rows - 1) - linePadding) / rows;
 
       if (mirror) {
         let currentHeight = h - linePadding;
         for (let j = 0; j < rows; j++) {
           const charsInArc = (j + 1) * textLen;
-          const baseCharHeight = heightStep * (rows - j);
+          const baseCharHeight = letterGrowth ? heightStep * (rows - j) : uniformHeightStep;
           const arcHeight = currentHeight - baseCharHeight / 2;
           const baseCharWidth = w / (charsInArc + (charsInArc - 1) * tracking);
           const charWidth = baseCharWidth * charSize;
@@ -463,7 +470,7 @@ const flowShapesTypoSketch: SketchConfig = {
         let currentHeight = linePadding;
         for (let j = 0; j < rows; j++) {
           const charsInArc = (j + 1) * textLen;
-          const baseCharHeight = heightStep * (rows - j);
+          const baseCharHeight = letterGrowth ? heightStep * (rows - j) : uniformHeightStep;
           currentHeight += baseCharHeight;
           const arcHeight = currentHeight - baseCharHeight / 2;
           const baseCharWidth = w / (charsInArc + (charsInArc - 1) * tracking);
@@ -555,12 +562,14 @@ const flowShapesTypoSketch: SketchConfig = {
     };
 
     const renderHorizontalSplit = (g: p5 | p5.Graphics, w: number, h: number) => {
-      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed } = settings;
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed, letterGrowth } = settings;
       const textLen = text.length;
 
       const halfW = w / 2;
       const step = (rows * rows + rows) / 2;
       const baseYBlock = (h - (rows - 1) * lineSpace) / step;
+      // Uniform size when letterGrowth is off
+      const uniformBaseY = (h - (rows - 1) * lineSpace) / rows;
 
       const ctx = g.drawingContext as CanvasRenderingContext2D;
       g.push();
@@ -574,7 +583,7 @@ const flowShapesTypoSketch: SketchConfig = {
         const charsInRow = (j + 1) * textLen;
         const baseTypeX = halfW / (charsInRow + (charsInRow - 1) * tracking);
         const track = baseTypeX * tracking;
-        const baseTypeY = baseYBlock * (rows - j);
+        const baseTypeY = letterGrowth ? baseYBlock * (rows - j) : uniformBaseY;
         const typeX = baseTypeX * charSize;
         const typeY = baseTypeY * charSize;
         const totalWidth = halfW + track;
@@ -616,7 +625,7 @@ const flowShapesTypoSketch: SketchConfig = {
         const charsInRow = (j + 1) * textLen;
         const baseTypeX = halfW / (charsInRow + (charsInRow - 1) * tracking);
         const track = baseTypeX * tracking;
-        const baseTypeY = baseYBlock * (rows - j);
+        const baseTypeY = letterGrowth ? baseYBlock * (rows - j) : uniformBaseY;
         const typeX = baseTypeX * charSize;
         const typeY = baseTypeY * charSize;
         const totalWidth = halfW + track;
@@ -651,12 +660,14 @@ const flowShapesTypoSketch: SketchConfig = {
     };
 
     const renderVerticalSplit = (g: p5 | p5.Graphics, w: number, h: number) => {
-      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed } = settings;
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed, letterGrowth } = settings;
       const textLen = text.length;
 
       const halfH = h / 2;
       const step = (rows * rows + rows) / 2;
       const baseXBlock = (w - (rows - 1) * lineSpace) / step;
+      // Uniform size when letterGrowth is off
+      const uniformBaseX = (w - (rows - 1) * lineSpace) / rows;
 
       const ctx = g.drawingContext as CanvasRenderingContext2D;
       g.push();
@@ -670,7 +681,7 @@ const flowShapesTypoSketch: SketchConfig = {
         const charsInCol = (j + 1) * textLen;
         const baseTypeY = halfH / (charsInCol + (charsInCol - 1) * tracking);
         const track = baseTypeY * tracking;
-        const baseTypeX = baseXBlock * (rows - j);
+        const baseTypeX = letterGrowth ? baseXBlock * (rows - j) : uniformBaseX;
         const typeX = baseTypeX * charSize;
         const typeY = baseTypeY * charSize;
         const totalHeight = halfH + track;
@@ -712,7 +723,7 @@ const flowShapesTypoSketch: SketchConfig = {
         const charsInCol = (j + 1) * textLen;
         const baseTypeY = halfH / (charsInCol + (charsInCol - 1) * tracking);
         const track = baseTypeY * tracking;
-        const baseTypeX = baseXBlock * (rows - j);
+        const baseTypeX = letterGrowth ? baseXBlock * (rows - j) : uniformBaseX;
         const typeX = baseTypeX * charSize;
         const typeY = baseTypeY * charSize;
         const totalHeight = halfH + track;

@@ -62,7 +62,7 @@ const flowShapesSketch: SketchConfig = {
         .addBoolean('Debug Grid', settings.debugGrid, (v) => { settings.debugGrid = v; });
 
       // Colors & Actions panel (collapsible, positioned below main panel)
-      const colorsPanel = QuickSettings.create(1200, 0, 'Colors & Actions', container)
+      const colorsPanel = QuickSettings.create(200, 0, 'Colors & Actions', container)
         // Resolution & Direction
         .addDropDown('Resolution', RESOLUTION_LABELS, (v) => {
           settings.resolution = v.index;

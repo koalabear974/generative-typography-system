@@ -9,8 +9,12 @@ interface P5WrapperProps {
 // Preload fonts using the CSS Font Loading API
 const preloadFonts = async () => {
   try {
-    // Load IBM Plex Mono font before starting sketch
-    await document.fonts.load('16px "IBM Plex Mono"');
+    // Load all fonts before starting sketch
+    await Promise.all([
+      document.fonts.load('16px "IBM Plex Mono"'),
+      document.fonts.load('16px "MNKY Elsa"'),
+      document.fonts.load('16px "Roboto Mono"'),
+    ]);
     // Wait for all fonts to be ready
     await document.fonts.ready;
   } catch (e) {

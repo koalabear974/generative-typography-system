@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { ThemeProvider, createTheme, CssBaseline } from '@mui/material';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import App from './App';
 import './index.css';
 
@@ -23,6 +24,10 @@ const darkTheme = createTheme({
 createRoot(document.getElementById('root')!).render(
   <ThemeProvider theme={darkTheme}>
     <CssBaseline />
-    <App />
+    <BrowserRouter>
+      <Routes>
+        <Route path="/:sketchId?" element={<App />} />
+      </Routes>
+    </BrowserRouter>
   </ThemeProvider>,
 );

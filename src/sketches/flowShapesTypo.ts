@@ -1,0 +1,820 @@
+import type p5 from 'p5';
+import QuickSettings from 'quicksettings';
+import type { SketchConfig } from '../types/sketch';
+import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution } from '../utils/sketchUtils';
+import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
+
+const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle', 'Dual Circle TR-BL', 'Dual Circle TL-BR', 'Arc Bottom', 'Vertical Arcs', 'Horizontal Split', 'Vertical Split'];
+
+const FONT_OPTIONS = [
+  'IBM Plex Mono',
+  'MNKY Elsa',
+  'Roboto Mono',
+  'Arial',
+  'Helvetica',
+  'Times New Roman',
+  'Georgia',
+  'Courier New',
+  'Verdana',
+  'Impact',
+];
+
+const FONT_WEIGHT_OPTIONS = [
+  { label: 'Thin', value: '100' },
+  { label: 'Regular', value: 'normal' },
+  { label: 'Medium', value: '500' },
+  { label: 'Bold', value: 'bold' },
+];
+
+const flowShapesTypoSketch: SketchConfig = {
+  id: 'flow-shapes-typo',
+  name: 'Flow Shapes Typo',
+  description: 'Flowing grid of text with perspective scaling using fonts',
+  sketch: (p: p5, container: HTMLElement) => {
+    const defaults = {
+      text: 'senvo',
+      resolution: 0,
+      flowDirection: 0,
+      rows: 20,
+      speed: 0.02,
+      scale: 1,
+      charSize: 1,
+      lineSpace: 5,
+      linePadding: 0,
+      strokeWeight: 1,
+      tracking: 2,
+      mirror: false,
+      mirrorSpeed: false,
+      debugGrid: false,
+      bgColor: '#000000',
+      strokeColor: '#ffffff',
+      fontIndex: 0,
+      fontWeightIndex: 1,
+      fillText: true,
+    };
+
+    const settings = { ...defaults };
+
+    // Helper to draw a character using font
+    const drawFontChar = (g: p5 | p5.Graphics, char: string, _typeX: number, typeY: number) => {
+      g.push();
+      const fontWeight = FONT_WEIGHT_OPTIONS[settings.fontWeightIndex].value;
+      g.textFont(FONT_OPTIONS[settings.fontIndex]);
+      g.textSize(typeY * 0.9);
+      g.textAlign(p.LEFT, p.TOP);
+      // Apply font weight via canvas context
+      const ctx = g.drawingContext as CanvasRenderingContext2D;
+      ctx.font = `${fontWeight} ${typeY * 0.9}px "${FONT_OPTIONS[settings.fontIndex]}"`;
+      if (settings.fillText) {
+        ctx.fillStyle = settings.strokeColor;
+        ctx.fillText(char, 0, 0);
+      } else {
+        ctx.strokeStyle = settings.strokeColor;
+        ctx.lineWidth = settings.strokeWeight;
+        ctx.strokeText(char, 0, 0);
+      }
+      g.pop();
+    };
+
+    // ============================================
+    // QUICK SETTINGS PANEL CONFIGURATION
+    // ============================================
+    const setupQuickSettings = (setDisplayScale: (scale: number) => void) => {
+      // Main settings panel
+      const panel = QuickSettings.create(0, 0, 'Flow Shapes Typo', container)
+        // Text input
+        .addText('Text', settings.text, (v) => { settings.text = v || '////'; })
+
+        .addDropDown('Flow Direction', FLOW_DIRECTIONS, (v) => { settings.flowDirection = v.index; })
+        .addDropDown('Font', FONT_OPTIONS, (v) => { settings.fontIndex = v.index; })
+        .addDropDown('Font Weight', FONT_WEIGHT_OPTIONS.map(o => o.label), (v) => { settings.fontWeightIndex = v.index; })
+
+        // Layout
+        .addRange('Rows', 1, 60, settings.rows, 1, (v) => { settings.rows = v; })
+        .addRange('Speed', 0, 2, settings.speed, 0.01, (v) => { settings.speed = v; })
+
+        // Size & Spacing
+        .addRange('Scale', 0.1, 3, settings.scale, 0.01, (v) => { settings.scale = v; })
+        .addRange('Char Size', 0.1, 2, settings.charSize, 0.01, (v) => { settings.charSize = v; })
+        .addRange('Line Space', -40, 40, settings.lineSpace, 1, (v) => { settings.lineSpace = v; })
+        .addRange('Line/Center Padding', -100, 200, settings.linePadding, 1, (v) => { settings.linePadding = v; })
+        .addRange('Stroke Weight', 0.5, 4, settings.strokeWeight, 0.5, (v) => { settings.strokeWeight = v; })
+        .addRange('Letter Spacing', 0, 5, settings.tracking, 0.01, (v) => { settings.tracking = v; })
+
+        // Toggles
+        .addBoolean('Fill Text', settings.fillText, (v) => { settings.fillText = v; })
+        .addBoolean('Mirror', settings.mirror, (v) => { settings.mirror = v; })
+        .addBoolean('Mirror Speed', settings.mirrorSpeed, (v) => { settings.mirrorSpeed = v; })
+        .addBoolean('Debug Grid', settings.debugGrid, (v) => { settings.debugGrid = v; });
+
+      // Colors & Actions panel (collapsible, positioned below main panel)
+      const colorsPanel = QuickSettings.create(200, 0, 'Colors & Actions', container)
+        // Resolution & Direction
+        .addDropDown('Resolution', RESOLUTION_LABELS, (v) => {
+          settings.resolution = v.index;
+          setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
+        })
+        .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
+        .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
+        .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'flow-shapes-typo'))
+        .addButton('Reset', () => {
+          const { resolution, flowDirection } = settings;
+          Object.assign(settings, defaults, { resolution, flowDirection });
+          panel.setValue('Text', defaults.text);
+          panel.setValue('Font', { index: defaults.fontIndex, label: FONT_OPTIONS[defaults.fontIndex], value: FONT_OPTIONS[defaults.fontIndex] });
+          panel.setValue('Font Weight', { index: defaults.fontWeightIndex, label: FONT_WEIGHT_OPTIONS[defaults.fontWeightIndex].label, value: FONT_WEIGHT_OPTIONS[defaults.fontWeightIndex].label });
+          panel.setValue('Rows', defaults.rows);
+          panel.setValue('Speed', defaults.speed);
+          panel.setValue('Scale', defaults.scale);
+          panel.setValue('Char Size', defaults.charSize);
+          panel.setValue('Line Space', defaults.lineSpace);
+          panel.setValue('Line/Center Padding', defaults.linePadding);
+          panel.setValue('Stroke Weight', defaults.strokeWeight);
+          panel.setValue('Letter Spacing', defaults.tracking);
+          panel.setValue('Fill Text', defaults.fillText);
+          panel.setValue('Mirror', defaults.mirror);
+          panel.setValue('Mirror Speed', defaults.mirrorSpeed);
+          panel.setValue('Debug Grid', defaults.debugGrid);
+          colorsPanel.setValue('Background', defaults.bgColor);
+          colorsPanel.setValue('Stroke', defaults.strokeColor);
+        })
+        .setCollapsible(true)
+        .collapse();
+    };
+
+
+    let mover = 1;
+    let displayScale = 1;
+
+    const drawDebugRect = (g: p5 | p5.Graphics, typeX: number, typeY: number) => {
+      if (!settings.debugGrid) return;
+      g.push();
+      g.stroke(255, 0, 0);
+      g.strokeWeight(0.5);
+      g.noFill();
+      g.rect(0, 0, typeX, typeY);
+      g.pop();
+    };
+
+    const renderHorizontal = (g: p5 | p5.Graphics, w: number, h: number) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, mirrorSpeed } = settings;
+      const textLen = text.length;
+
+      const step = (rows * rows + rows) / 2;
+      const baseYBlock = mirror
+        ? (h - rows * lineSpace * 2) / (step * 2)
+        : (h - (rows - 1) * lineSpace) / step;
+
+      // Draw top half
+      let currentY = 0;
+      for (let j = 0; j < rows; j++) {
+        const charsInRow = (j + 1) * textLen;
+        const baseTypeX = w / (charsInRow + (charsInRow - 1) * tracking);
+        const track = baseTypeX * tracking;
+        const baseTypeY = baseYBlock * (rows - j);
+        const typeX = baseTypeX * charSize;
+        const typeY = baseTypeY * charSize;
+        const totalWidth = w + track;
+        const scrollOffset = (mover * speedBlock * (rows - j)) % totalWidth;
+
+        for (let i = 0; i < j + 1; i++) {
+          for (let k = 0; k < textLen; k++) {
+            const baseX = k * baseTypeX + k * track + textLen * baseTypeX * i + textLen * track * i;
+
+            g.push();
+            g.translate(baseX - scrollOffset, currentY);
+            drawFontChar(g, text[k], typeX, typeY);
+            drawDebugRect(g, typeX, typeY);
+            g.pop();
+
+            if (speedBlock > 0) {
+              g.push();
+              g.translate(baseX - scrollOffset + totalWidth, currentY);
+              drawFontChar(g, text[k], typeX, typeY);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+            }
+          }
+        }
+        currentY += baseTypeY + lineSpace + linePadding;
+      }
+
+      // Draw mirrored bottom half
+      if (mirror) {
+        currentY = h;
+        for (let j = 0; j < rows; j++) {
+          const charsInRow = (j + 1) * textLen;
+          const baseTypeX = w / (charsInRow + (charsInRow - 1) * tracking);
+          const track = baseTypeX * tracking;
+          const baseTypeY = baseYBlock * (rows - j);
+          const typeX = baseTypeX * charSize;
+          const typeY = baseTypeY * charSize;
+          const totalWidth = w + track;
+          const scrollOffset = (mover * speedBlock * (rows - j)) % totalWidth;
+
+          currentY -= baseTypeY + lineSpace + linePadding;
+
+          for (let i = 0; i < j + 1; i++) {
+            for (let k = 0; k < textLen; k++) {
+              const baseX = k * baseTypeX + k * track + textLen * baseTypeX * i + textLen * track * i;
+              const offsetX = mirrorSpeed ? scrollOffset : -scrollOffset;
+              const wrapOffset = mirrorSpeed ? -totalWidth : totalWidth;
+
+              g.push();
+              g.translate(baseX + offsetX, currentY);
+              drawFontChar(g, text[k], typeX, typeY);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+
+              if (speedBlock > 0) {
+                g.push();
+                g.translate(baseX + offsetX + wrapOffset, currentY);
+                drawFontChar(g, text[k], typeX, typeY);
+                drawDebugRect(g, typeX, typeY);
+                g.pop();
+              }
+            }
+          }
+        }
+      }
+    };
+
+    const renderVertical = (g: p5 | p5.Graphics, w: number, h: number) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, mirrorSpeed } = settings;
+      const textLen = text.length;
+
+      const step = (rows * rows + rows) / 2;
+      const baseXBlock = mirror
+        ? (w - rows * lineSpace * 2) / (step * 2)
+        : (w - (rows - 1) * lineSpace) / step;
+
+      // Draw left half
+      let currentX = 0;
+      for (let j = 0; j < rows; j++) {
+        const charsInCol = (j + 1) * textLen;
+        const baseTypeY = h / (charsInCol + (charsInCol - 1) * tracking);
+        const track = baseTypeY * tracking;
+        const baseTypeX = baseXBlock * (rows - j);
+        const typeX = baseTypeX * charSize;
+        const typeY = baseTypeY * charSize;
+        const totalHeight = h + track;
+        const scrollOffset = (mover * speedBlock * (rows - j)) % totalHeight;
+
+        for (let i = 0; i < j + 1; i++) {
+          for (let k = 0; k < textLen; k++) {
+            const baseY = k * baseTypeY + k * track + textLen * baseTypeY * i + textLen * track * i;
+
+            g.push();
+            g.translate(currentX, baseY - scrollOffset);
+            drawFontChar(g, text[k], typeX, typeY);
+            drawDebugRect(g, typeX, typeY);
+            g.pop();
+
+            if (speedBlock > 0) {
+              g.push();
+              g.translate(currentX, baseY - scrollOffset + totalHeight);
+              drawFontChar(g, text[k], typeX, typeY);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+            }
+          }
+        }
+        currentX += baseTypeX + lineSpace + linePadding;
+      }
+
+      // Draw mirrored right half
+      if (mirror) {
+        currentX = w;
+        for (let j = 0; j < rows; j++) {
+          const charsInCol = (j + 1) * textLen;
+          const baseTypeY = h / (charsInCol + (charsInCol - 1) * tracking);
+          const track = baseTypeY * tracking;
+          const baseTypeX = baseXBlock * (rows - j);
+          const typeX = baseTypeX * charSize;
+          const typeY = baseTypeY * charSize;
+          const totalHeight = h + track;
+          const scrollOffset = (mover * speedBlock * (rows - j)) % totalHeight;
+
+          currentX -= baseTypeX + lineSpace + linePadding;
+
+          for (let i = 0; i < j + 1; i++) {
+            for (let k = 0; k < textLen; k++) {
+              const baseY = k * baseTypeY + k * track + textLen * baseTypeY * i + textLen * track * i;
+              const offsetY = mirrorSpeed ? scrollOffset : -scrollOffset;
+              const wrapOffset = mirrorSpeed ? -totalHeight : totalHeight;
+
+              g.push();
+              g.translate(currentX, baseY + offsetY);
+              drawFontChar(g, text[k], typeX, typeY);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+
+              if (speedBlock > 0) {
+                g.push();
+                g.translate(currentX, baseY + offsetY + wrapOffset);
+                drawFontChar(g, text[k], typeX, typeY);
+                drawDebugRect(g, typeX, typeY);
+                g.pop();
+              }
+            }
+          }
+        }
+      }
+    };
+
+    const renderCircleFlow = (
+      g: p5 | p5.Graphics,
+      centers: { x: number; y: number }[],
+      maxRadius: number
+    ) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror } = settings;
+      const textLen = text.length;
+      const centerPadding = linePadding;
+
+      const step = (rows * rows + rows) / 2;
+      const baseRadiusBlock = (maxRadius - (rows - 1) * lineSpace - centerPadding) / step;
+
+      for (const center of centers) {
+        if (mirror) {
+          let outerRadius = maxRadius;
+          for (let j = 0; j < rows; j++) {
+            const charsInRing = (j + 1) * textLen;
+            const baseCharHeight = baseRadiusBlock * (rows - j);
+            const ringRadius = outerRadius - baseCharHeight / 2;
+            const circumference = 2 * Math.PI * ringRadius;
+            const baseCharWidth = circumference / (charsInRing + (charsInRing - 1) * tracking);
+            const charWidth = baseCharWidth * charSize;
+            const charHeight = baseCharHeight * charSize;
+            const angleStep = (2 * Math.PI) / (charsInRing + (charsInRing - 1) * tracking);
+            const scrollAngle = (mover * speedBlock * (rows - j) * 0.01) % (2 * Math.PI);
+
+            for (let i = 0; i < j + 1; i++) {
+              for (let k = 0; k < textLen; k++) {
+                const charIndex = i * textLen + k;
+                const baseAngle = charIndex * angleStep * (1 + tracking);
+                const angle = baseAngle + scrollAngle;
+
+                const x = center.x + Math.cos(angle - Math.PI / 2) * ringRadius;
+                const y = center.y + Math.sin(angle - Math.PI / 2) * ringRadius;
+
+                g.push();
+                g.translate(x, y);
+                g.rotate(angle);
+                g.translate(-charWidth / 2, -charHeight / 2);
+                drawFontChar(g, text[k], charWidth, charHeight);
+                drawDebugRect(g, charWidth, charHeight);
+                g.pop();
+              }
+            }
+            outerRadius -= baseCharHeight + lineSpace;
+          }
+        } else {
+          let currentRadius = centerPadding;
+          for (let j = 0; j < rows; j++) {
+            const charsInRing = (j + 1) * textLen;
+            const ringRadius = currentRadius + baseRadiusBlock * (j + 1);
+            const circumference = 2 * Math.PI * ringRadius;
+            const baseCharWidth = circumference / (charsInRing + (charsInRing - 1) * tracking);
+            const baseCharHeight = baseRadiusBlock * (rows - j);
+            const charWidth = baseCharWidth * charSize;
+            const charHeight = baseCharHeight * charSize;
+            const angleStep = (2 * Math.PI) / (charsInRing + (charsInRing - 1) * tracking);
+            const scrollAngle = (mover * speedBlock * (rows - j) * 0.01) % (2 * Math.PI);
+
+            for (let i = 0; i < j + 1; i++) {
+              for (let k = 0; k < textLen; k++) {
+                const charIndex = i * textLen + k;
+                const baseAngle = charIndex * angleStep * (1 + tracking);
+                const angle = baseAngle - scrollAngle;
+
+                const x = center.x + Math.cos(angle - Math.PI / 2) * ringRadius;
+                const y = center.y + Math.sin(angle - Math.PI / 2) * ringRadius;
+
+                g.push();
+                g.translate(x, y);
+                g.rotate(angle);
+                g.translate(-charWidth / 2, -charHeight / 2);
+                drawFontChar(g, text[k], charWidth, charHeight);
+                drawDebugRect(g, charWidth, charHeight);
+                g.pop();
+              }
+            }
+            currentRadius += baseCharHeight + lineSpace;
+          }
+        }
+      }
+    };
+
+    const renderCircle = (g: p5 | p5.Graphics, w: number, h: number) => {
+      renderCircleFlow(g, [{ x: w / 2, y: h / 2 }], Math.min(w, h) / 2);
+    };
+
+    const renderArcBottom = (g: p5 | p5.Graphics, w: number, h: number) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror } = settings;
+      const textLen = text.length;
+
+      const leftX = 0;
+      const bottomY = h;
+
+      const step = (rows * rows + rows) / 2;
+      const heightStep = (h - lineSpace * (rows - 1) - linePadding) / step;
+
+      if (mirror) {
+        let currentHeight = h - linePadding;
+        for (let j = 0; j < rows; j++) {
+          const charsInArc = (j + 1) * textLen;
+          const baseCharHeight = heightStep * (rows - j);
+          const arcHeight = currentHeight - baseCharHeight / 2;
+          const baseCharWidth = w / (charsInArc + (charsInArc - 1) * tracking);
+          const charWidth = baseCharWidth * charSize;
+          const charHeight = baseCharHeight * charSize;
+          const scrollOffset = (mover * speedBlock * (rows - j)) % (w + baseCharWidth);
+
+          for (let i = 0; i < j + 1; i++) {
+            for (let k = 0; k < textLen; k++) {
+              const charIndex = i * textLen + k;
+              const t = (charIndex * (1 + tracking) + 0.5) / (charsInArc + (charsInArc - 1) * tracking);
+              const baseX = leftX + t * w;
+
+              const arcT = (baseX + scrollOffset) / w;
+              const wrappedT = ((arcT % 1) + 1) % 1;
+              const x = wrappedT * w;
+              const normalizedT = 2 * wrappedT - 1;
+              const ellipseY = Math.sqrt(Math.max(0, 1 - normalizedT * normalizedT));
+              const y = bottomY - arcHeight * ellipseY;
+
+              const tangentAngle = Math.atan2(
+                arcHeight * normalizedT / (Math.sqrt(Math.max(0.001, 1 - normalizedT * normalizedT))),
+                w / 2
+              );
+
+              g.push();
+              g.translate(x, y);
+              g.rotate(tangentAngle);
+              g.translate(-charWidth / 2, -charHeight / 2);
+              drawFontChar(g, text[k], charWidth, charHeight);
+              drawDebugRect(g, charWidth, charHeight);
+              g.pop();
+            }
+          }
+          currentHeight -= baseCharHeight + lineSpace;
+        }
+      } else {
+        let currentHeight = linePadding;
+        for (let j = 0; j < rows; j++) {
+          const charsInArc = (j + 1) * textLen;
+          const baseCharHeight = heightStep * (rows - j);
+          currentHeight += baseCharHeight;
+          const arcHeight = currentHeight - baseCharHeight / 2;
+          const baseCharWidth = w / (charsInArc + (charsInArc - 1) * tracking);
+          const charWidth = baseCharWidth * charSize;
+          const charHeight = baseCharHeight * charSize;
+          const scrollOffset = (mover * speedBlock * (rows - j)) % (w + baseCharWidth);
+
+          for (let i = 0; i < j + 1; i++) {
+            for (let k = 0; k < textLen; k++) {
+              const charIndex = i * textLen + k;
+              const t = (charIndex * (1 + tracking) + 0.5) / (charsInArc + (charsInArc - 1) * tracking);
+              const baseX = leftX + t * w;
+
+              const arcT = (baseX - scrollOffset) / w;
+              const wrappedT = ((arcT % 1) + 1) % 1;
+              const x = wrappedT * w;
+              const normalizedT = 2 * wrappedT - 1;
+              const ellipseY = Math.sqrt(Math.max(0, 1 - normalizedT * normalizedT));
+              const y = bottomY - arcHeight * ellipseY;
+
+              const tangentAngle = Math.atan2(
+                arcHeight * normalizedT / (Math.sqrt(Math.max(0.001, 1 - normalizedT * normalizedT))),
+                w / 2
+              );
+
+              g.push();
+              g.translate(x, y);
+              g.rotate(tangentAngle);
+              g.translate(-charWidth / 2, -charHeight / 2);
+              drawFontChar(g, text[k], charWidth, charHeight);
+              drawDebugRect(g, charWidth, charHeight);
+              g.pop();
+            }
+          }
+          currentHeight += lineSpace;
+        }
+      }
+    };
+
+    const renderVerticalArcs = (g: p5 | p5.Graphics, w: number, h: number) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror } = settings;
+      const textLen = text.length;
+
+      const circleHeight = (h * 2) / 3;
+      const baseCircleWidth = w / rows;
+      const circleWidth = baseCircleWidth + lineSpace * 2;
+      const radiusX = circleWidth / 2;
+      const radiusY = circleHeight / 2;
+
+      const textRepeat = 8;
+      const charsInCircle = textLen * textRepeat;
+      const circumference = 2 * Math.PI * Math.sqrt((radiusX * radiusX + radiusY * radiusY) / 2);
+      const baseCharHeight = circumference / charsInCircle;
+      const charWidth = circleWidth * charSize * 0.3;
+      const charHeight = baseCharHeight * charSize * 2.5 * 0.3;
+      const angleStep = (2 * Math.PI) / charsInCircle;
+
+      const circleSpacing = baseCircleWidth + linePadding;
+      const totalWidth = circleSpacing * rows;
+      const offsetX = (w - totalWidth) / 2 + circleSpacing / 2;
+
+      for (let j = 0; j < rows; j++) {
+        const circleCenterX = offsetX + j * circleSpacing;
+        const circleCenterY = h / 2;
+        const scrollAngle = (mover * speedBlock * 0.01) % (2 * Math.PI);
+        const direction = mirror ? 1 : -1;
+
+        for (let i = 0; i < charsInCircle; i++) {
+          const baseAngle = i * angleStep + i * tracking * 0.01 - Math.PI / 2;
+          const angle = baseAngle + direction * scrollAngle;
+
+          const x = circleCenterX + Math.cos(angle) * radiusX;
+          const y = circleCenterY + Math.sin(angle) * radiusY;
+
+          const tangentAngle = Math.atan2(
+            Math.cos(angle) * radiusY,
+            -Math.sin(angle) * radiusX
+          );
+
+          g.push();
+          g.translate(x, y);
+          g.rotate(tangentAngle);
+          g.translate(-charWidth / 2, -charHeight / 2);
+          drawFontChar(g, text[i % textLen], charWidth, charHeight);
+          drawDebugRect(g, charWidth, charHeight);
+          g.pop();
+        }
+      }
+    };
+
+    const renderHorizontalSplit = (g: p5 | p5.Graphics, w: number, h: number) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed } = settings;
+      const textLen = text.length;
+
+      const halfW = w / 2;
+      const step = (rows * rows + rows) / 2;
+      const baseYBlock = (h - (rows - 1) * lineSpace) / step;
+
+      const ctx = g.drawingContext as CanvasRenderingContext2D;
+      g.push();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, halfW, h);
+      ctx.clip();
+
+      let currentY = 0;
+      for (let j = 0; j < rows; j++) {
+        const charsInRow = (j + 1) * textLen;
+        const baseTypeX = halfW / (charsInRow + (charsInRow - 1) * tracking);
+        const track = baseTypeX * tracking;
+        const baseTypeY = baseYBlock * (rows - j);
+        const typeX = baseTypeX * charSize;
+        const typeY = baseTypeY * charSize;
+        const totalWidth = halfW + track;
+        const scrollOffset = (mover * speedBlock * (rows - j)) % totalWidth;
+
+        for (let i = 0; i < j + 1; i++) {
+          for (let k = 0; k < textLen; k++) {
+            const baseX = k * baseTypeX + k * track + textLen * baseTypeX * i + textLen * track * i;
+
+            g.push();
+            g.translate(baseX - scrollOffset, currentY);
+            drawFontChar(g, text[k], typeX, typeY);
+            drawDebugRect(g, typeX, typeY);
+            g.pop();
+
+            if (speedBlock > 0) {
+              g.push();
+              g.translate(baseX - scrollOffset + totalWidth, currentY);
+              drawFontChar(g, text[k], typeX, typeY);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+            }
+          }
+        }
+        currentY += baseTypeY + lineSpace + linePadding;
+      }
+
+      ctx.restore();
+      g.pop();
+
+      g.push();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(halfW, 0, halfW, h);
+      ctx.clip();
+
+      currentY = 0;
+      for (let j = rows - 1; j >= 0; j--) {
+        const charsInRow = (j + 1) * textLen;
+        const baseTypeX = halfW / (charsInRow + (charsInRow - 1) * tracking);
+        const track = baseTypeX * tracking;
+        const baseTypeY = baseYBlock * (rows - j);
+        const typeX = baseTypeX * charSize;
+        const typeY = baseTypeY * charSize;
+        const totalWidth = halfW + track;
+        const scrollOffset = (mover * speedBlock * (rows - j)) % totalWidth;
+        const offsetX = mirrorSpeed ? scrollOffset : -scrollOffset;
+        const wrapOffset = mirrorSpeed ? -totalWidth : totalWidth;
+
+        for (let i = 0; i < j + 1; i++) {
+          for (let k = 0; k < textLen; k++) {
+            const baseX = k * baseTypeX + k * track + textLen * baseTypeX * i + textLen * track * i;
+
+            g.push();
+            g.translate(halfW + baseX + offsetX, currentY);
+            drawFontChar(g, text[k], typeX, typeY);
+            drawDebugRect(g, typeX, typeY);
+            g.pop();
+
+            if (speedBlock > 0) {
+              g.push();
+              g.translate(halfW + baseX + offsetX + wrapOffset, currentY);
+              drawFontChar(g, text[k], typeX, typeY);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+            }
+          }
+        }
+        currentY += baseTypeY + lineSpace + linePadding;
+      }
+
+      ctx.restore();
+      g.pop();
+    };
+
+    const renderVerticalSplit = (g: p5 | p5.Graphics, w: number, h: number) => {
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed } = settings;
+      const textLen = text.length;
+
+      const halfH = h / 2;
+      const step = (rows * rows + rows) / 2;
+      const baseXBlock = (w - (rows - 1) * lineSpace) / step;
+
+      const ctx = g.drawingContext as CanvasRenderingContext2D;
+      g.push();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, 0, w, halfH);
+      ctx.clip();
+
+      let currentX = 0;
+      for (let j = 0; j < rows; j++) {
+        const charsInCol = (j + 1) * textLen;
+        const baseTypeY = halfH / (charsInCol + (charsInCol - 1) * tracking);
+        const track = baseTypeY * tracking;
+        const baseTypeX = baseXBlock * (rows - j);
+        const typeX = baseTypeX * charSize;
+        const typeY = baseTypeY * charSize;
+        const totalHeight = halfH + track;
+        const scrollOffset = (mover * speedBlock * (rows - j)) % totalHeight;
+
+        for (let i = 0; i < j + 1; i++) {
+          for (let k = 0; k < textLen; k++) {
+            const baseY = k * baseTypeY + k * track + textLen * baseTypeY * i + textLen * track * i;
+
+            g.push();
+            g.translate(currentX, baseY - scrollOffset);
+            drawFontChar(g, text[k], typeX, typeY);
+            drawDebugRect(g, typeX, typeY);
+            g.pop();
+
+            if (speedBlock > 0) {
+              g.push();
+              g.translate(currentX, baseY - scrollOffset + totalHeight);
+              drawFontChar(g, text[k], typeX, typeY);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+            }
+          }
+        }
+        currentX += baseTypeX + lineSpace + linePadding;
+      }
+
+      ctx.restore();
+      g.pop();
+
+      g.push();
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, halfH, w, halfH);
+      ctx.clip();
+
+      currentX = 0;
+      for (let j = rows - 1; j >= 0; j--) {
+        const charsInCol = (j + 1) * textLen;
+        const baseTypeY = halfH / (charsInCol + (charsInCol - 1) * tracking);
+        const track = baseTypeY * tracking;
+        const baseTypeX = baseXBlock * (rows - j);
+        const typeX = baseTypeX * charSize;
+        const typeY = baseTypeY * charSize;
+        const totalHeight = halfH + track;
+        const scrollOffset = (mover * speedBlock * (rows - j)) % totalHeight;
+        const offsetY = mirrorSpeed ? scrollOffset : -scrollOffset;
+        const wrapOffset = mirrorSpeed ? -totalHeight : totalHeight;
+
+        for (let i = 0; i < j + 1; i++) {
+          for (let k = 0; k < textLen; k++) {
+            const baseY = k * baseTypeY + k * track + textLen * baseTypeY * i + textLen * track * i;
+
+            g.push();
+            g.translate(currentX, halfH + baseY + offsetY);
+            drawFontChar(g, text[k], typeX, typeY);
+            drawDebugRect(g, typeX, typeY);
+            g.pop();
+
+            if (speedBlock > 0) {
+              g.push();
+              g.translate(currentX, halfH + baseY + offsetY + wrapOffset);
+              drawFontChar(g, text[k], typeX, typeY);
+              drawDebugRect(g, typeX, typeY);
+              g.pop();
+            }
+          }
+        }
+        currentX += baseTypeX + lineSpace + linePadding;
+      }
+
+      ctx.restore();
+      g.pop();
+    };
+
+    const renderDualCircle = (g: p5 | p5.Graphics, w: number, h: number, corners: 'TR-BL' | 'TL-BR') => {
+      const centers = corners === 'TR-BL'
+        ? [{ x: w, y: 0 }, { x: 0, y: h }]
+        : [{ x: 0, y: 0 }, { x: w, y: h }];
+
+      for (const center of centers) {
+        g.push();
+        g.translate(center.x, center.y);
+        g.scale(settings.scale);
+        g.translate(-center.x, -center.y);
+        renderCircleFlow(g, [center], Math.max(w, h) / 2);
+        g.pop();
+      }
+    };
+
+    const renderScene = (g: p5 | p5.Graphics, w: number, h: number) => {
+      g.background(settings.bgColor);
+
+      // Dual circles handle their own scaling from corners
+      if (settings.flowDirection === 3) {
+        renderDualCircle(g, w, h, 'TR-BL');
+      } else if (settings.flowDirection === 4) {
+        renderDualCircle(g, w, h, 'TL-BR');
+      } else {
+        // Apply global scale from center for other flows
+        g.push();
+        g.translate(w / 2, h / 2);
+        g.scale(settings.scale);
+        g.translate(-w / 2, -h / 2);
+
+        if (settings.flowDirection === 0) {
+          renderHorizontal(g, w, h);
+        } else if (settings.flowDirection === 1) {
+          renderVertical(g, w, h);
+        } else if (settings.flowDirection === 2) {
+          renderCircle(g, w, h);
+        } else if (settings.flowDirection === 5) {
+          renderArcBottom(g, w, h);
+        } else if (settings.flowDirection === 6) {
+          renderVerticalArcs(g, w, h);
+        } else if (settings.flowDirection === 7) {
+          renderHorizontalSplit(g, w, h);
+        } else {
+          renderVerticalSplit(g, w, h);
+        }
+        g.pop();
+      }
+    };
+
+    const ctx = {
+      p,
+      container,
+      settings,
+      get displayScale() { return displayScale; },
+      renderScene,
+      filename: 'flow-shapes-typo',
+    };
+
+    p.setup = () => {
+      displayScale = createCanvas(p, container, settings.resolution);
+      setupQuickSettings((scale) => { displayScale = scale; });
+      setupKeyPressed(ctx, () => { mover = 1; });
+      setupWindowResized(ctx, (scale) => { displayScale = scale; });
+    };
+
+    p.draw = () => {
+      drawWithScale(p, container, settings.resolution, displayScale, renderScene, () => { mover++; });
+    };
+  },
+};
+
+export default flowShapesTypoSketch;

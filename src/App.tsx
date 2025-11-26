@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   Box,
   Drawer,
@@ -27,11 +28,31 @@ const DRAWER_WIDTH = 280;
 const DRAWER_COLLAPSED_WIDTH = 64;
 
 function App() {
-  const [selectedSketch, setSelectedSketch] = useState(sketches[0]);
+  const navigate = useNavigate();
+  const { sketchId } = useParams<{ sketchId: string }>();
+
+  // Find sketch from URL or default to first
+  const getSketchFromUrl = () => {
+    if (sketchId) {
+      const found = sketches.find(s => s.id === sketchId);
+      if (found) return found;
+    }
+    return sketches[0];
+  };
+
+  const [selectedSketch, setSelectedSketch] = useState(getSketchFromUrl);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(true);
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
+
+  // Update selected sketch when URL changes
+  useEffect(() => {
+    const sketch = getSketchFromUrl();
+    if (sketch.id !== selectedSketch.id) {
+      setSelectedSketch(sketch);
+    }
+  }, [sketchId]);
 
   const handleDrawerToggle = () => {
     setMobileOpen(!mobileOpen);
@@ -63,6 +84,7 @@ function App() {
               <ListItemButton
                 selected={selectedSketch.id === sketch.id}
                 onClick={() => {
+                  navigate(`/${sketch.id}`);
                   setSelectedSketch(sketch);
                   if (isMobile) setMobileOpen(false);
                 }}

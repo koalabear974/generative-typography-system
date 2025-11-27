@@ -27,6 +27,7 @@ const flowShapesSketch: SketchConfig = {
       mirror: false,
       mirrorSpeed: false,
       letterGrowth: true,
+      flipGrowth: false,
       debugGrid: false,
       bgColor: '#000000',
       strokeColor: '#ffffff',
@@ -62,6 +63,7 @@ const flowShapesSketch: SketchConfig = {
 
         // Toggles
         .addBoolean('Letter Growth', settings.letterGrowth, (v) => { settings.letterGrowth = v; })
+        .addBoolean('Flip Growth', settings.flipGrowth, (v) => { settings.flipGrowth = v; })
         .addBoolean('Mirror', settings.mirror, (v) => { settings.mirror = v; })
         .addBoolean('Mirror Speed', settings.mirrorSpeed, (v) => { settings.mirrorSpeed = v; })
 
@@ -99,6 +101,7 @@ const flowShapesSketch: SketchConfig = {
           // panel.setValue('Stroke Weight', defaults.strokeWeight);
           panel.setValue('Letter Spacing', defaults.tracking);
           panel.setValue('Letter Growth', defaults.letterGrowth);
+          panel.setValue('Flip Growth', defaults.flipGrowth);
           panel.setValue('Mirror', defaults.mirror);
           panel.setValue('Mirror Speed', defaults.mirrorSpeed);
           colorsPanel.setValue('Background', defaults.bgColor);
@@ -123,7 +126,7 @@ const flowShapesSketch: SketchConfig = {
     };
 
     const renderHorizontal = (g: p5 | p5.Graphics, w: number, h: number) => {
-      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, mirrorSpeed, strokeWeight, letterGrowth } = settings;
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, mirrorSpeed, strokeWeight, letterGrowth, flipGrowth } = settings;
       const textLen = text.length;
       const SA = strokeWeight / 2;
 
@@ -133,10 +136,18 @@ const flowShapesSketch: SketchConfig = {
         ? (h - rows * lineSpace * 2) / (step * 2)
         : (h - (rows - 1) * lineSpace) / step;
       // Uniform size when letterGrowth is off (use average size)
-      const uniformBaseY = (h - (rows - 1) * lineSpace) / rows;
+      const uniformBaseY = mirror
+        ? (h - rows * lineSpace * 2) / (rows * 2)
+        : (h - (rows - 1) * lineSpace) / rows;
 
-      // Draw top half
-      let currentY = 0;
+      // flipGrowth reverses which end has big chars
+      // Without flip: big chars at top (non-mirror) or at edges (mirror)
+      // With flip: big chars at bottom (non-mirror) or in middle (mirror)
+
+      // Draw first half (top half in mirror mode, full in non-mirror)
+      // firstHalfFromTop: start at top and grow downward
+      const firstHalfFromTop = !flipGrowth;
+      let currentY = firstHalfFromTop ? 0 : (mirror ? h / 2 : h);
       for (let j = 0; j < rows; j++) {
         const charsInRow = (j + 1) * textLen;
         const baseTypeX = w / (charsInRow + (charsInRow - 1) * tracking);
@@ -146,6 +157,10 @@ const flowShapesSketch: SketchConfig = {
         const typeY = baseTypeY * charSize;
         const totalWidth = w + track;
         const scrollOffset = (mover * speedBlock * (rows - j)) % totalWidth;
+
+        if (!firstHalfFromTop) {
+          currentY -= baseTypeY + lineSpace + linePadding;
+        }
 
         for (let i = 0; i < j + 1; i++) {
           for (let k = 0; k < textLen; k++) {
@@ -166,12 +181,16 @@ const flowShapesSketch: SketchConfig = {
             }
           }
         }
-        currentY += baseTypeY + lineSpace + linePadding;
+        if (firstHalfFromTop) {
+          currentY += baseTypeY + lineSpace + linePadding;
+        }
       }
 
-      // Draw mirrored bottom half
+      // Draw mirrored half (bottom half)
       if (mirror) {
-        currentY = h;
+        // mirrorHalfFromBottom: start at bottom and grow upward
+        const mirrorHalfFromBottom = !flipGrowth;
+        currentY = mirrorHalfFromBottom ? h : h / 2;
         for (let j = 0; j < rows; j++) {
           const charsInRow = (j + 1) * textLen;
           const baseTypeX = w / (charsInRow + (charsInRow - 1) * tracking);
@@ -182,7 +201,9 @@ const flowShapesSketch: SketchConfig = {
           const totalWidth = w + track;
           const scrollOffset = (mover * speedBlock * (rows - j)) % totalWidth;
 
-          currentY -= baseTypeY + lineSpace + linePadding;
+          if (mirrorHalfFromBottom) {
+            currentY -= baseTypeY + lineSpace + linePadding;
+          }
 
           for (let i = 0; i < j + 1; i++) {
             for (let k = 0; k < textLen; k++) {
@@ -205,12 +226,15 @@ const flowShapesSketch: SketchConfig = {
               }
             }
           }
+          if (!mirrorHalfFromBottom) {
+            currentY += baseTypeY + lineSpace + linePadding;
+          }
         }
       }
     };
 
     const renderVertical = (g: p5 | p5.Graphics, w: number, h: number) => {
-      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, mirrorSpeed, strokeWeight, letterGrowth } = settings;
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, mirrorSpeed, strokeWeight, letterGrowth, flipGrowth } = settings;
       const textLen = text.length;
       const SA = strokeWeight / 2;
 
@@ -220,10 +244,17 @@ const flowShapesSketch: SketchConfig = {
         ? (w - rows * lineSpace * 2) / (step * 2)
         : (w - (rows - 1) * lineSpace) / step;
       // Uniform size when letterGrowth is off
-      const uniformBaseX = (w - (rows - 1) * lineSpace) / rows;
+      const uniformBaseX = mirror
+        ? (w - rows * lineSpace * 2) / (rows * 2)
+        : (w - (rows - 1) * lineSpace) / rows;
 
-      // Draw left half
-      let currentX = 0;
+      // flipGrowth reverses which end has big chars
+      // Without flip: big chars at left (non-mirror) or at edges (mirror)
+      // With flip: big chars at right (non-mirror) or in middle (mirror)
+
+      // Draw first half (left half in mirror mode, full in non-mirror)
+      const firstHalfFromLeft = !flipGrowth;
+      let currentX = firstHalfFromLeft ? 0 : (mirror ? w / 2 : w);
       for (let j = 0; j < rows; j++) {
         const charsInCol = (j + 1) * textLen;
         const baseTypeY = h / (charsInCol + (charsInCol - 1) * tracking);
@@ -233,6 +264,10 @@ const flowShapesSketch: SketchConfig = {
         const typeY = baseTypeY * charSize;
         const totalHeight = h + track;
         const scrollOffset = (mover * speedBlock * (rows - j)) % totalHeight;
+
+        if (!firstHalfFromLeft) {
+          currentX -= baseTypeX + lineSpace + linePadding;
+        }
 
         for (let i = 0; i < j + 1; i++) {
           for (let k = 0; k < textLen; k++) {
@@ -253,12 +288,15 @@ const flowShapesSketch: SketchConfig = {
             }
           }
         }
-        currentX += baseTypeX + lineSpace + linePadding;
+        if (firstHalfFromLeft) {
+          currentX += baseTypeX + lineSpace + linePadding;
+        }
       }
 
-      // Draw mirrored right half
+      // Draw mirrored half (right half)
       if (mirror) {
-        currentX = w;
+        const mirrorHalfFromRight = !flipGrowth;
+        currentX = mirrorHalfFromRight ? w : w / 2;
         for (let j = 0; j < rows; j++) {
           const charsInCol = (j + 1) * textLen;
           const baseTypeY = h / (charsInCol + (charsInCol - 1) * tracking);
@@ -269,7 +307,9 @@ const flowShapesSketch: SketchConfig = {
           const totalHeight = h + track;
           const scrollOffset = (mover * speedBlock * (rows - j)) % totalHeight;
 
-          currentX -= baseTypeX + lineSpace + linePadding;
+          if (mirrorHalfFromRight) {
+            currentX -= baseTypeX + lineSpace + linePadding;
+          }
 
           for (let i = 0; i < j + 1; i++) {
             for (let k = 0; k < textLen; k++) {
@@ -291,6 +331,9 @@ const flowShapesSketch: SketchConfig = {
                 g.pop();
               }
             }
+          }
+          if (!mirrorHalfFromRight) {
+            currentX += baseTypeX + lineSpace + linePadding;
           }
         }
       }
@@ -389,14 +432,14 @@ const flowShapesSketch: SketchConfig = {
     };
 
     const renderArcBottom = (g: p5 | p5.Graphics, w: number, h: number) => {
-      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, strokeWeight, letterGrowth } = settings;
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirror, strokeWeight, letterGrowth, flipGrowth } = settings;
       const textLen = text.length;
       const SA = strokeWeight / 2;
 
       // Arcs go from bottom-left corner to bottom-right corner, curving upward
-      // We'll use elliptical interpolation between the two corners
+      // If flipGrowth, arcs go from top-left to top-right, curving downward
       const leftX = 0;
-      const bottomY = h;
+      const bottomY = flipGrowth ? 0 : h;
 
       const step = (rows * rows + rows) / 2;
       const heightStep = (h - lineSpace * (rows - 1) - linePadding) / step;
@@ -421,17 +464,18 @@ const flowShapesSketch: SketchConfig = {
               const t = (charIndex * (1 + tracking) + 0.5) / (charsInArc + (charsInArc - 1) * tracking);
               const baseX = leftX + t * w;
 
-              // Half ellipse: y = bottomY - arcHeight * sqrt(1 - (2t-1)^2)
+              // Half ellipse: y = bottomY -/+ arcHeight * sqrt(1 - (2t-1)^2)
               const arcT = (baseX + scrollOffset) / w;
               const wrappedT = ((arcT % 1) + 1) % 1;
               const x = wrappedT * w;
               const normalizedT = 2 * wrappedT - 1; // Map [0,1] to [-1,1]
               const ellipseY = Math.sqrt(Math.max(0, 1 - normalizedT * normalizedT));
-              const y = bottomY - arcHeight * ellipseY;
+              const y = flipGrowth ? bottomY + arcHeight * ellipseY : bottomY - arcHeight * ellipseY;
 
               // Tangent angle for rotation (derivative of ellipse)
+              const arcDirection = flipGrowth ? -1 : 1;
               const tangentAngle = Math.atan2(
-                arcHeight * normalizedT / (Math.sqrt(Math.max(0.001, 1 - normalizedT * normalizedT))),
+                arcDirection * arcHeight * normalizedT / (Math.sqrt(Math.max(0.001, 1 - normalizedT * normalizedT))),
                 w / 2
               );
 
@@ -465,17 +509,18 @@ const flowShapesSketch: SketchConfig = {
               const t = (charIndex * (1 + tracking) + 0.5) / (charsInArc + (charsInArc - 1) * tracking);
               const baseX = leftX + t * w;
 
-              // Half ellipse: y = bottomY - arcHeight * sqrt(1 - (2t-1)^2)
+              // Half ellipse: y = bottomY -/+ arcHeight * sqrt(1 - (2t-1)^2)
               const arcT = (baseX - scrollOffset) / w;
               const wrappedT = ((arcT % 1) + 1) % 1;
               const x = wrappedT * w;
               const normalizedT = 2 * wrappedT - 1; // Map [0,1] to [-1,1]
               const ellipseY = Math.sqrt(Math.max(0, 1 - normalizedT * normalizedT));
-              const y = bottomY - arcHeight * ellipseY;
+              const y = flipGrowth ? bottomY + arcHeight * ellipseY : bottomY - arcHeight * ellipseY;
 
               // Tangent angle for rotation (derivative of ellipse)
+              const arcDirection = flipGrowth ? -1 : 1;
               const tangentAngle = Math.atan2(
-                arcHeight * normalizedT / (Math.sqrt(Math.max(0.001, 1 - normalizedT * normalizedT))),
+                arcDirection * arcHeight * normalizedT / (Math.sqrt(Math.max(0.001, 1 - normalizedT * normalizedT))),
                 w / 2
               );
 
@@ -553,7 +598,7 @@ const flowShapesSketch: SketchConfig = {
     };
 
     const renderHorizontalSplit = (g: p5 | p5.Graphics, w: number, h: number) => {
-      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed, strokeWeight, letterGrowth } = settings;
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed, strokeWeight, letterGrowth, flipGrowth } = settings;
       const textLen = text.length;
       const SA = strokeWeight / 2;
 
@@ -564,13 +609,13 @@ const flowShapesSketch: SketchConfig = {
       // Uniform size when letterGrowth is off
       const uniformBaseY = (h - (rows - 1) * lineSpace) / rows;
 
-      // Draw left half - big chars at top, small at bottom (j=0 is biggest)
-      // Use clipping to contain within left half
+      // Draw first half - big chars at top, small at bottom (j=0 is biggest)
+      // If flipGrowth, swap left/right
       const ctx = g.drawingContext as CanvasRenderingContext2D;
       g.push();
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0, 0, halfW, h);
+      ctx.rect(flipGrowth ? halfW : 0, 0, halfW, h);
       ctx.clip();
 
       let currentY = 0;
@@ -584,19 +629,20 @@ const flowShapesSketch: SketchConfig = {
         const totalWidth = halfW + track;
         const scrollOffset = (mover * speedBlock * (rows - j)) % totalWidth;
 
+        const firstHalfOffset = flipGrowth ? halfW : 0;
         for (let i = 0; i < j + 1; i++) {
           for (let k = 0; k < textLen; k++) {
             const baseX = k * baseTypeX + k * track + textLen * baseTypeX * i + textLen * track * i;
 
             g.push();
-            g.translate(baseX - scrollOffset, currentY);
+            g.translate(firstHalfOffset + baseX - scrollOffset, currentY);
             drawChar(g, text[k], typeX, typeY, SA);
             drawDebugRect(g, typeX, typeY);
             g.pop();
 
             if (speedBlock > 0) {
               g.push();
-              g.translate(baseX - scrollOffset + totalWidth, currentY);
+              g.translate(firstHalfOffset + baseX - scrollOffset + totalWidth, currentY);
               drawChar(g, text[k], typeX, typeY, SA);
               drawDebugRect(g, typeX, typeY);
               g.pop();
@@ -609,12 +655,12 @@ const flowShapesSketch: SketchConfig = {
       ctx.restore();
       g.pop();
 
-      // Draw right half - small chars at top, big at bottom (reversed order)
-      // Use clipping to contain within right half
+      // Draw second half - small chars at top, big at bottom (reversed order)
+      // If flipGrowth, this is left side; otherwise right side
       g.push();
       ctx.save();
       ctx.beginPath();
-      ctx.rect(halfW, 0, halfW, h);
+      ctx.rect(flipGrowth ? 0 : halfW, 0, halfW, h);
       ctx.clip();
 
       currentY = 0;
@@ -630,19 +676,20 @@ const flowShapesSketch: SketchConfig = {
         const offsetX = mirrorSpeed ? scrollOffset : -scrollOffset;
         const wrapOffset = mirrorSpeed ? -totalWidth : totalWidth;
 
+        const secondHalfOffset = flipGrowth ? 0 : halfW;
         for (let i = 0; i < j + 1; i++) {
           for (let k = 0; k < textLen; k++) {
             const baseX = k * baseTypeX + k * track + textLen * baseTypeX * i + textLen * track * i;
 
             g.push();
-            g.translate(halfW + baseX + offsetX, currentY);
+            g.translate(secondHalfOffset + baseX + offsetX, currentY);
             drawChar(g, text[k], typeX, typeY, SA);
             drawDebugRect(g, typeX, typeY);
             g.pop();
 
             if (speedBlock > 0) {
               g.push();
-              g.translate(halfW + baseX + offsetX + wrapOffset, currentY);
+              g.translate(secondHalfOffset + baseX + offsetX + wrapOffset, currentY);
               drawChar(g, text[k], typeX, typeY, SA);
               drawDebugRect(g, typeX, typeY);
               g.pop();
@@ -657,7 +704,7 @@ const flowShapesSketch: SketchConfig = {
     };
 
     const renderVerticalSplit = (g: p5 | p5.Graphics, w: number, h: number) => {
-      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed, strokeWeight, letterGrowth } = settings;
+      const { rows, text, speed: speedBlock, charSize, lineSpace, linePadding, tracking, mirrorSpeed, strokeWeight, letterGrowth, flipGrowth } = settings;
       const textLen = text.length;
       const SA = strokeWeight / 2;
 
@@ -668,15 +715,16 @@ const flowShapesSketch: SketchConfig = {
       // Uniform size when letterGrowth is off
       const uniformBaseX = (w - (rows - 1) * lineSpace) / rows;
 
-      // Draw top half - big chars at left, small at right (j=0 is biggest)
-      // Use clipping to contain within top half
+      // Draw first half - big chars at left, small at right (j=0 is biggest)
+      // If flipGrowth, this is bottom half; otherwise top half
       const ctx = g.drawingContext as CanvasRenderingContext2D;
       g.push();
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0, 0, w, halfH);
+      ctx.rect(0, flipGrowth ? halfH : 0, w, halfH);
       ctx.clip();
 
+      const firstHalfOffset = flipGrowth ? halfH : 0;
       let currentX = 0;
       for (let j = 0; j < rows; j++) {
         const charsInCol = (j + 1) * textLen;
@@ -693,14 +741,14 @@ const flowShapesSketch: SketchConfig = {
             const baseY = k * baseTypeY + k * track + textLen * baseTypeY * i + textLen * track * i;
 
             g.push();
-            g.translate(currentX, baseY - scrollOffset);
+            g.translate(currentX, firstHalfOffset + baseY - scrollOffset);
             drawChar(g, text[k], typeX, typeY, SA);
             drawDebugRect(g, typeX, typeY);
             g.pop();
 
             if (speedBlock > 0) {
               g.push();
-              g.translate(currentX, baseY - scrollOffset + totalHeight);
+              g.translate(currentX, firstHalfOffset + baseY - scrollOffset + totalHeight);
               drawChar(g, text[k], typeX, typeY, SA);
               drawDebugRect(g, typeX, typeY);
               g.pop();
@@ -713,14 +761,15 @@ const flowShapesSketch: SketchConfig = {
       ctx.restore();
       g.pop();
 
-      // Draw bottom half - small chars at left, big at right (reversed order)
-      // Use clipping to contain within bottom half
+      // Draw second half - small chars at left, big at right (reversed order)
+      // If flipGrowth, this is top half; otherwise bottom half
       g.push();
       ctx.save();
       ctx.beginPath();
-      ctx.rect(0, halfH, w, halfH);
+      ctx.rect(0, flipGrowth ? 0 : halfH, w, halfH);
       ctx.clip();
 
+      const secondHalfOffset = flipGrowth ? 0 : halfH;
       currentX = 0;
       for (let j = rows - 1; j >= 0; j--) {
         const charsInCol = (j + 1) * textLen;
@@ -739,14 +788,14 @@ const flowShapesSketch: SketchConfig = {
             const baseY = k * baseTypeY + k * track + textLen * baseTypeY * i + textLen * track * i;
 
             g.push();
-            g.translate(currentX, halfH + baseY + offsetY);
+            g.translate(currentX, secondHalfOffset + baseY + offsetY);
             drawChar(g, text[k], typeX, typeY, SA);
             drawDebugRect(g, typeX, typeY);
             g.pop();
 
             if (speedBlock > 0) {
               g.push();
-              g.translate(currentX, halfH + baseY + offsetY + wrapOffset);
+              g.translate(currentX, secondHalfOffset + baseY + offsetY + wrapOffset);
               drawChar(g, text[k], typeX, typeY, SA);
               drawDebugRect(g, typeX, typeY);
               g.pop();

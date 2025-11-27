@@ -85,9 +85,9 @@ const expoGridSketch: SketchConfig = {
       resolution: 0,
       rows: 30,
       minColumns: 10,
-      maxColumns: 50,
+      maxColumns: 100,
       spacingIndex: 6, // Ease In Out Quad
-      easingIndex: 6, // Ease In Cubic
+      easingIndex: 0, // Linear
       rateIndex: 0, // Linear rate decrease
       rateAmount: 0.2, // Multiplier for rate effect (0 = all same speed, higher = more difference)
       speed: 0.01,

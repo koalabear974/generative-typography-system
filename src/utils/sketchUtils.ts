@@ -1,4 +1,18 @@
 import type p5 from 'p5';
+import GIF from 'gif.js';
+
+// Video capture state
+let mediaRecorder: MediaRecorder | null = null;
+let gifEncoder: GIF | null = null;
+let gifCaptureInterval: number | null = null;
+let recordedChunks: Blob[] = [];
+let isCapturing = false;
+let isRendering = false;
+let captureStartTime = 0;
+let captureDuration = 0;
+let captureFilename = 'video';
+let captureOnComplete: (() => void) | undefined;
+let currentCaptureFormat: string = 'webm';
 
 // Font options - IBM Plex Mono loaded separately
 export const FONTS = [
@@ -132,4 +146,240 @@ export const saveAtFullResolution = (
   renderScene(pg, width, height);
   p.save(pg, filename, 'png');
   pg.remove();
+};
+
+/**
+ * Video capture duration options in seconds
+ */
+export const VIDEO_DURATIONS = [3, 5, 10, 15, 30, 60];
+export const VIDEO_DURATION_LABELS = VIDEO_DURATIONS.map(d => `${d}s`);
+
+/**
+ * Video format options
+ */
+export const VIDEO_FORMATS = [
+  { label: 'WebM', mimeType: 'video/webm', extension: 'webm', type: 'video' },
+  { label: 'WebM (VP9)', mimeType: 'video/webm;codecs=vp9', extension: 'webm', type: 'video' },
+  { label: 'GIF', mimeType: 'image/gif', extension: 'gif', type: 'gif' },
+];
+export const VIDEO_FORMAT_LABELS = VIDEO_FORMATS.map(f => f.label);
+
+/**
+ * FPS options for GIF export
+ */
+export const GIF_FPS_OPTIONS = [10, 15, 20, 30, 60];
+export const GIF_FPS_LABELS = GIF_FPS_OPTIONS.map(f => `${f} fps`);
+
+/**
+ * Check if video capture is currently active
+ */
+export const isVideoCapturing = (): boolean => isCapturing;
+
+/**
+ * Check if GIF is currently rendering
+ */
+export const isGifRendering = (): boolean => isRendering;
+
+/**
+ * Get current capture progress (0-1)
+ */
+export const getCaptureProgress = (): number => {
+  if (!isCapturing || captureDuration === 0) return 0;
+  const elapsed = (Date.now() - captureStartTime) / 1000;
+  return Math.min(elapsed / captureDuration, 1);
+};
+
+/**
+ * Get remaining capture time in seconds
+ */
+export const getCaptureTimeRemaining = (): number => {
+  if (!isCapturing || captureDuration === 0) return 0;
+  const elapsed = (Date.now() - captureStartTime) / 1000;
+  return Math.max(captureDuration - elapsed, 0);
+};
+
+/**
+ * Start GIF capture
+ */
+const startGifCapture = (
+  canvas: HTMLCanvasElement,
+  durationSeconds: number,
+  fps: number,
+  filename: string
+): void => {
+  const delay = 1000 / fps;
+
+  gifEncoder = new GIF({
+    workers: 2,
+    quality: 10,
+    width: canvas.width,
+    height: canvas.height,
+    workerScript: '/gif.worker.js',
+  });
+
+  gifEncoder.on('finished', (blob: Blob) => {
+    isRendering = false;
+
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${filename}.gif`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    if (captureOnComplete) {
+      captureOnComplete();
+    }
+
+    console.log('GIF capture saved');
+  });
+
+  // Capture frames at the specified interval
+  gifCaptureInterval = window.setInterval(() => {
+    if (gifEncoder && isCapturing) {
+      gifEncoder.addFrame(canvas, { copy: true, delay });
+    }
+  }, delay);
+
+  // Auto-stop after duration
+  setTimeout(() => {
+    if (isCapturing && currentCaptureFormat === 'gif') {
+      stopVideoCapture();
+    }
+  }, durationSeconds * 1000);
+
+  console.log(`Started GIF capture: ${durationSeconds}s at ${fps}fps`);
+};
+
+/**
+ * Start video capture using MediaRecorder API or GIF encoder
+ */
+export const startVideoCapture = (
+  canvas: HTMLCanvasElement,
+  durationSeconds: number,
+  formatIndex: number = 0,
+  gifFpsIndex: number = 1,
+  filename: string = 'video',
+  onComplete?: () => void
+): void => {
+  if (isCapturing || isRendering) {
+    console.warn('Video capture or rendering already in progress');
+    return;
+  }
+
+  // Get format from index, with fallback
+  const format = VIDEO_FORMATS[formatIndex] || VIDEO_FORMATS[0];
+
+  isCapturing = true;
+  captureStartTime = Date.now();
+  captureDuration = durationSeconds;
+  captureFilename = filename;
+  captureOnComplete = onComplete;
+  currentCaptureFormat = format.type;
+
+  // Handle GIF separately
+  if (format.type === 'gif') {
+    const fps = GIF_FPS_OPTIONS[gifFpsIndex] || 15;
+    startGifCapture(canvas, durationSeconds, fps, filename);
+    return;
+  }
+
+  // Get canvas stream at 60fps for video
+  const stream = canvas.captureStream(60);
+
+  // Check if the requested format is supported, fallback to basic webm
+  let mimeType = format.mimeType;
+  let extension = format.extension;
+
+  if (!MediaRecorder.isTypeSupported(mimeType)) {
+    console.warn(`Format ${mimeType} not supported, falling back to video/webm`);
+    mimeType = 'video/webm';
+    extension = 'webm';
+  }
+
+  mediaRecorder = new MediaRecorder(stream, {
+    mimeType,
+    videoBitsPerSecond: 8000000, // 8 Mbps for good quality
+  });
+
+  recordedChunks = [];
+
+  // Store extension for use in onstop
+  const fileExtension = extension;
+
+  mediaRecorder.ondataavailable = (event) => {
+    if (event.data.size > 0) {
+      recordedChunks.push(event.data);
+    }
+  };
+
+  mediaRecorder.onstop = () => {
+    const blob = new Blob(recordedChunks, { type: mimeType });
+    const url = URL.createObjectURL(blob);
+
+    // Create download link and trigger download
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${captureFilename}.${fileExtension}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+
+    // Cleanup
+    URL.revokeObjectURL(url);
+    recordedChunks = [];
+
+    if (captureOnComplete) {
+      captureOnComplete();
+    }
+
+    console.log('Video capture saved');
+  };
+
+  mediaRecorder.start(100); // Collect data every 100ms
+
+  // Auto-stop after duration
+  setTimeout(() => {
+    if (isCapturing && currentCaptureFormat !== 'gif') {
+      stopVideoCapture();
+    }
+  }, durationSeconds * 1000);
+
+  console.log(`Started video capture: ${durationSeconds}s (${format.label})`);
+};
+
+/**
+ * Stop video capture and save the file
+ */
+export const stopVideoCapture = (): void => {
+  if (!isCapturing) return;
+
+  // Handle GIF stop
+  if (currentCaptureFormat === 'gif') {
+    if (gifCaptureInterval) {
+      clearInterval(gifCaptureInterval);
+      gifCaptureInterval = null;
+    }
+    if (gifEncoder) {
+      isRendering = true;
+      gifEncoder.render();
+      // gifEncoder will be nulled after render completes in the 'finished' callback
+    }
+    isCapturing = false;
+    captureDuration = 0;
+    console.log('GIF capture stopped, rendering...');
+    return;
+  }
+
+  // Handle video stop
+  if (!mediaRecorder) return;
+
+  mediaRecorder.stop();
+  isCapturing = false;
+  mediaRecorder = null;
+  captureDuration = 0;
+
+  console.log('Video capture stopped');
 };

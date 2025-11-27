@@ -1,7 +1,7 @@
 import type p5 from 'p5';
 import QuickSettings from 'quicksettings';
 import type { SketchConfig } from '../types/sketch';
-import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution } from '../utils/sketchUtils';
+import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering } from '../utils/sketchUtils';
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 import { drawChar } from '../utils/drawChars';
 
@@ -30,6 +30,9 @@ const flowShapesSketch: SketchConfig = {
       debugGrid: false,
       bgColor: '#000000',
       strokeColor: '#ffffff',
+      videoDuration: 0, // Index into VIDEO_DURATIONS (3s)
+      videoFormat: 0, // Index into VIDEO_FORMATS (WebM)
+      gifFps: 1, // Index into GIF_FPS_OPTIONS (15fps)
     };
 
     const settings = { ...defaults };
@@ -72,6 +75,17 @@ const flowShapesSketch: SketchConfig = {
         .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
         .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
         .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'flow-shapes'))
+        .addDropDown('Video Format', VIDEO_FORMAT_LABELS, (v) => { settings.videoFormat = v.index; })
+        .addDropDown('Video Duration', VIDEO_DURATION_LABELS, (v) => { settings.videoDuration = v.index; })
+        .addDropDown('GIF FPS', GIF_FPS_LABELS, (v) => { settings.gifFps = v.index; })
+        .addButton('Record Video', () => {
+          if (isVideoCapturing() || isGifRendering()) return;
+          const canvas = (p as unknown as { canvas?: HTMLCanvasElement }).canvas;
+          if (canvas) {
+            const duration = VIDEO_DURATIONS[settings.videoDuration];
+            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'flow-shapes');
+          }
+        })
         .addButton('Reset', () => {
           const { resolution, flowDirection } = settings;
           Object.assign(settings, defaults, { resolution, flowDirection });

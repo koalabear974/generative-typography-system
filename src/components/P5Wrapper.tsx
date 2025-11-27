@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import p5 from 'p5';
 import type { SketchConfig } from '../types/sketch';
+import { isVideoCapturing, isGifRendering } from '../utils/sketchUtils';
 
 interface P5WrapperProps {
   sketch: SketchConfig;
@@ -25,6 +26,24 @@ const preloadFonts = async () => {
 export default function P5Wrapper({ sketch }: P5WrapperProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const p5InstanceRef = useRef<p5 | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const [isRendering, setIsRendering] = useState(false);
+
+  // Poll for recording and rendering state
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const recording = isVideoCapturing();
+      const rendering = isGifRendering();
+      if (recording !== isRecording) {
+        setIsRecording(recording);
+      }
+      if (rendering !== isRendering) {
+        setIsRendering(rendering);
+      }
+    }, 100);
+
+    return () => clearInterval(interval);
+  }, [isRecording, isRendering]);
 
   useEffect(() => {
     if (!containerRef.current) return;
@@ -57,6 +76,13 @@ export default function P5Wrapper({ sketch }: P5WrapperProps) {
     };
   }, [sketch]);
 
+  // Determine border color based on state
+  const getBorderStyle = () => {
+    if (isRecording) return '4px solid #ff0000';
+    if (isRendering) return '4px solid #0066ff';
+    return 'none';
+  };
+
   return (
     <div
       ref={containerRef}
@@ -68,6 +94,8 @@ export default function P5Wrapper({ sketch }: P5WrapperProps) {
         alignItems: 'center',
         position: 'relative',
         overflow: 'hidden',
+        outline: getBorderStyle(),
+        outlineOffset: '-4px',
       }}
     />
   );

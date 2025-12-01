@@ -4,9 +4,15 @@ import {
   getTargetSize,
   getDisplayScale,
   updateCanvasSize,
+  getShowFps,
 } from './sketchUtils';
 
 export type RenderFunction = (g: p5 | p5.Graphics, w: number, h: number) => void;
+
+// FPS counter state
+let fpsFrameTimes: number[] = [];
+let fpsLastUpdate = 0;
+let fpsDisplay = 0;
 
 export interface SketchContext {
   p: p5;
@@ -81,6 +87,39 @@ export const createCanvas = (
 };
 
 /**
+ * Draw FPS counter on canvas
+ */
+const drawFpsCounter = (p: p5) => {
+  const now = performance.now();
+  fpsFrameTimes.push(now);
+
+  // Keep only last 60 frame times
+  while (fpsFrameTimes.length > 60) {
+    fpsFrameTimes.shift();
+  }
+
+  // Update display every 500ms
+  if (now - fpsLastUpdate > 500 && fpsFrameTimes.length > 1) {
+    const elapsed = fpsFrameTimes[fpsFrameTimes.length - 1] - fpsFrameTimes[0];
+    fpsDisplay = Math.round((fpsFrameTimes.length - 1) / (elapsed / 1000));
+    fpsLastUpdate = now;
+  }
+
+  // Draw FPS counter
+  p.push();
+  p.resetMatrix();
+  p.fill(0, 0, 0, 150);
+  p.noStroke();
+  p.rect(p.width - 60, 10, 50, 24, 4);
+  p.fill(fpsDisplay >= 50 ? '#00ff00' : fpsDisplay >= 30 ? '#ffff00' : '#ff0000');
+  p.textSize(14);
+  p.textAlign(p.RIGHT, p.CENTER);
+  p.textFont('monospace');
+  p.text(`${fpsDisplay} fps`, p.width - 15, 22);
+  p.pop();
+};
+
+/**
  * Standard draw loop wrapper
  */
 export const drawWithScale = (
@@ -97,4 +136,9 @@ export const drawWithScale = (
   renderScene(p, width, height);
   p.pop();
   onFrame?.();
+
+  // Draw FPS counter on top if enabled
+  if (getShowFps()) {
+    drawFpsCounter(p);
+  }
 };

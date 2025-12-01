@@ -1,6 +1,12 @@
 import type p5 from 'p5';
 import GIF from 'gif.js';
 
+// FPS counter toggle state
+let showFpsCounter = true;
+
+export const getShowFps = (): boolean => showFpsCounter;
+export const setShowFps = (show: boolean): void => { showFpsCounter = show; };
+
 // Video capture state
 let mediaRecorder: MediaRecorder | null = null;
 let gifEncoder: GIF | null = null;

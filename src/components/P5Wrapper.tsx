@@ -83,6 +83,19 @@ export default function P5Wrapper({ sketch }: P5WrapperProps) {
     return 'none';
   };
 
+  // CSS checkerboard pattern for transparent background preview
+  const checkerboardStyle = {
+    backgroundImage: `
+      linear-gradient(45deg, #ccc 25%, transparent 25%),
+      linear-gradient(-45deg, #ccc 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #ccc 75%),
+      linear-gradient(-45deg, transparent 75%, #ccc 75%)
+    `,
+    backgroundSize: '20px 20px',
+    backgroundPosition: '0 0, 0 10px, 10px -10px, -10px 0px',
+    backgroundColor: '#fff',
+  };
+
   return (
     <div
       ref={containerRef}
@@ -96,6 +109,7 @@ export default function P5Wrapper({ sketch }: P5WrapperProps) {
         overflow: 'hidden',
         outline: getBorderStyle(),
         outlineOffset: '-4px',
+        ...checkerboardStyle,
       }}
     />
   );

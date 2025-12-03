@@ -96,6 +96,7 @@ const expoGridSketch: SketchConfig = {
       flip: false, // Flip top/bottom rate
       mirror: true, // Mirror rows (bottom half mirrors top)
       bgColor: '#000000',
+      transparentBg: false,
       strokeColor: '#ffffff',
       fontIndex: 2, // Roboto Mono
       fontWeightIndex: 2, // Medium
@@ -157,6 +158,7 @@ const expoGridSketch: SketchConfig = {
           setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
         })
         .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
+        .addBoolean('Transparent BG', settings.transparentBg, (v) => { settings.transparentBg = v; })
         .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
         .addBoolean('Show FPS', getShowFps(), (v) => { setShowFps(v); })
         .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'expo-grid'))
@@ -168,7 +170,7 @@ const expoGridSketch: SketchConfig = {
           const canvas = (p as unknown as { canvas?: HTMLCanvasElement }).canvas;
           if (canvas) {
             const duration = VIDEO_DURATIONS[settings.videoDuration];
-            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'expo-grid');
+            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'expo-grid', undefined, settings.transparentBg);
           }
         })
         .addButton('Reset', () => {
@@ -190,6 +192,7 @@ const expoGridSketch: SketchConfig = {
           panel.setValue('Char Size', defaults.charSize);
           panel.setValue('Line Space', defaults.lineSpace);
           colorsPanel.setValue('Background', defaults.bgColor);
+          colorsPanel.setValue('Transparent BG', defaults.transparentBg);
           colorsPanel.setValue('Stroke', defaults.strokeColor);
         })
         .setCollapsible(true)
@@ -200,7 +203,11 @@ const expoGridSketch: SketchConfig = {
     let time = 0;
 
     const renderScene = (g: p5 | p5.Graphics, w: number, h: number) => {
-      g.background(settings.bgColor);
+      if (settings.transparentBg) {
+        g.clear();
+      } else {
+        g.background(settings.bgColor);
+      }
 
       const { rows, text, charSize, lineSpace, spacingIndex, minColumns, maxColumns, flip, mirror } = settings;
       const textLen = text.length;

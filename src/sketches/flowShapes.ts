@@ -30,6 +30,7 @@ const flowShapesSketch: SketchConfig = {
       flipGrowth: false,
       debugGrid: false,
       bgColor: '#000000',
+      transparentBg: false,
       strokeColor: '#ffffff',
       videoDuration: 0, // Index into VIDEO_DURATIONS (3s)
       videoFormat: 0, // Index into VIDEO_FORMATS (WebM)
@@ -75,6 +76,7 @@ const flowShapesSketch: SketchConfig = {
           setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
         })
         .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
+        .addBoolean('Transparent BG', settings.transparentBg, (v) => { settings.transparentBg = v; })
         .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
         .addBoolean('Show FPS', getShowFps(), (v) => { setShowFps(v); })
         .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'flow-shapes'))
@@ -86,7 +88,7 @@ const flowShapesSketch: SketchConfig = {
           const canvas = (p as unknown as { canvas?: HTMLCanvasElement }).canvas;
           if (canvas) {
             const duration = VIDEO_DURATIONS[settings.videoDuration];
-            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'flow-shapes');
+            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'flow-shapes', undefined, settings.transparentBg);
           }
         })
         .addButton('Reset', () => {
@@ -106,6 +108,7 @@ const flowShapesSketch: SketchConfig = {
           panel.setValue('Mirror', defaults.mirror);
           panel.setValue('Mirror Speed', defaults.mirrorSpeed);
           colorsPanel.setValue('Background', defaults.bgColor);
+          colorsPanel.setValue('Transparent BG', defaults.transparentBg);
           colorsPanel.setValue('Stroke', defaults.strokeColor);
         })
         .setCollapsible(true)
@@ -828,7 +831,11 @@ const flowShapesSketch: SketchConfig = {
     };
 
     const renderScene = (g: p5 | p5.Graphics, w: number, h: number) => {
-      g.background(settings.bgColor);
+      if (settings.transparentBg) {
+        g.clear();
+      } else {
+        g.background(settings.bgColor);
+      }
       g.noFill();
       g.stroke(settings.strokeColor);
       g.strokeWeight(settings.strokeWeight);

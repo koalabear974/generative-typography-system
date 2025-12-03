@@ -67,14 +67,16 @@ const expoCircle2Sketch: SketchConfig = {
       scale: 1,
       rotation: 0.005,
       alternate: false,
-      easingIndex: 6, // Ease In Out Cubic
+      easingIndex: 8, // Ease In Out Cubic
       animSpeed: 0.01,
       sequenceIndex: 0, // Linear by default
       sequenceCustom: '1-2-3-4-5-6-7-8-9',
       sequenceReverseRepeat: true, // Reverse sequence on each repeat
       maxWords: 20, // Max number of word repeats per circle
       randomOffset: 0, // Random starting angle offset per circle
+      randomDelay: 0, // Random animation delay per circle (0-1)
       bgColor: '#000000',
+      transparentBg: false,
       strokeColor: '#ffffff',
       fontIndex: 2, // Roboto Mono
       fontWeightIndex: 2, // Medium
@@ -119,6 +121,7 @@ const expoCircle2Sketch: SketchConfig = {
         .addRange('Rotation', -0.05, 0.05, settings.rotation, 0.001, (v) => { settings.rotation = v; })
         .addBoolean('Alternate', settings.alternate, (v) => { settings.alternate = v; })
         .addRange('Random Offset', 0, 1, settings.randomOffset, 0.01, (v) => { settings.randomOffset = v; })
+        .addRange('Random Delay', 0, 1, settings.randomDelay, 0.01, (v) => { settings.randomDelay = v; })
 
       // Set initial dropdown values
       panel.setValue('Font', { index: settings.fontIndex, label: FONT_OPTIONS[settings.fontIndex], value: FONT_OPTIONS[settings.fontIndex] });
@@ -150,6 +153,7 @@ const expoCircle2Sketch: SketchConfig = {
           setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
         })
         .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
+        .addBoolean('Transparent BG', settings.transparentBg, (v) => { settings.transparentBg = v; })
         .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
         .addBoolean('Show FPS', getShowFps(), (v) => { setShowFps(v); })
         .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'expo-circle-2'))
@@ -161,7 +165,7 @@ const expoCircle2Sketch: SketchConfig = {
           const canvas = (p as unknown as { canvas?: HTMLCanvasElement }).canvas;
           if (canvas) {
             const duration = VIDEO_DURATIONS[settings.videoDuration];
-            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'expo-circle-2');
+            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'expo-circle-2', undefined, settings.transparentBg);
           }
         })
         .addButton('Reset', () => {
@@ -178,6 +182,7 @@ const expoCircle2Sketch: SketchConfig = {
           panel.setValue('Rotation', defaults.rotation);
           panel.setValue('Alternate', defaults.alternate);
           panel.setValue('Random Offset', defaults.randomOffset);
+          panel.setValue('Random Delay', defaults.randomDelay);
           easingPanel.setValue('Easing', { index: defaults.easingIndex, label: EASING_OPTIONS[defaults.easingIndex].label, value: EASING_OPTIONS[defaults.easingIndex].label });
           easingPanel.setValue('Anim Speed', defaults.animSpeed);
           easingPanel.setValue('Sequence', { index: defaults.sequenceIndex, label: SEQUENCE_OPTIONS[defaults.sequenceIndex].label, value: SEQUENCE_OPTIONS[defaults.sequenceIndex].label });
@@ -185,6 +190,7 @@ const expoCircle2Sketch: SketchConfig = {
           easingPanel.setValue('Reverse Repeat', defaults.sequenceReverseRepeat);
           easingPanel.setValue('Max Words', defaults.maxWords);
           colorsPanel.setValue('Background', defaults.bgColor);
+          colorsPanel.setValue('Transparent BG', defaults.transparentBg);
           colorsPanel.setValue('Stroke', defaults.strokeColor);
         })
         .setCollapsible(true)
@@ -227,7 +233,11 @@ const expoCircle2Sketch: SketchConfig = {
     };
 
     const renderScene = (g: p5 | p5.Graphics, w: number, h: number) => {
-      g.background(settings.bgColor);
+      if (settings.transparentBg) {
+        g.clear();
+      } else {
+        g.background(settings.bgColor);
+      }
 
       const { circles, text, charSize, circleSpace, alternate, maxWords } = settings;
       const textLen = text.length;
@@ -261,6 +271,9 @@ const expoCircle2Sketch: SketchConfig = {
         // Random offset for starting angle per circle
         const randomAngleOffset = settings.randomOffset * seededRandom(circleIdx + 42) * Math.PI * 2;
 
+        // Random delay for animation per circle (use different seed than angle offset)
+        const randomTimeDelay = settings.randomDelay * seededRandom(circleIdx + 137) * Math.PI * 2;
+
         // Determine number of word repeats for this circle using sequence
         const wordCount = getWordCount(circleIdx, maxWords);
 
@@ -285,8 +298,9 @@ const expoCircle2Sketch: SketchConfig = {
         const totalAngularWidth = singleWordAngularWidth * wordCount + spaceAngularWidth * (wordCount - 1);
 
         // Animation: sine wave from compact (0) to full circle (1)
+        // Apply random delay to desynchronize circles
         const easingFn = EASING_OPTIONS[settings.easingIndex].fn;
-        const sineValue = (Math.sin(time) + 1) / 2; // 0 to 1
+        const sineValue = (Math.sin(time + randomTimeDelay) + 1) / 2; // 0 to 1
         const easedValue = easingFn(sineValue);
 
         // Calculate the full circle angular space

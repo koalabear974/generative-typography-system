@@ -1,0 +1,345 @@
+import type p5 from 'p5';
+import QuickSettings from 'quicksettings';
+import type { SketchConfig } from '../types/sketch';
+import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps } from '../utils/sketchUtils';
+import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
+
+const FONT_OPTIONS = [
+  'IBM Plex Mono',
+  'MNKY Elsa',
+  'Roboto Mono',
+  'Arial',
+  'Helvetica',
+  'Times New Roman',
+  'Georgia',
+  'Courier New',
+  'Verdana',
+  'Impact',
+];
+
+const FONT_WEIGHT_OPTIONS = [
+  { label: 'Thin', value: '100' },
+  { label: 'Regular', value: 'normal' },
+  { label: 'Medium', value: '500' },
+  { label: 'Bold', value: 'bold' },
+];
+
+// Easing functions for animation
+const EASING_OPTIONS = [
+  { label: 'Linear', fn: (t: number) => t },
+  { label: 'Ease In Quad', fn: (t: number) => t * t },
+  { label: 'Ease Out Quad', fn: (t: number) => 1 - (1 - t) * (1 - t) },
+  { label: 'Ease In Out Quad', fn: (t: number) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2 },
+  { label: 'Ease In Cubic', fn: (t: number) => t * t * t },
+  { label: 'Ease Out Cubic', fn: (t: number) => 1 - Math.pow(1 - t, 3) },
+  { label: 'Ease In Out Cubic', fn: (t: number) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 },
+  { label: 'Ease In Out Sine', fn: (t: number) => -(Math.cos(Math.PI * t) - 1) / 2 },
+  { label: 'Ease In Out Expo', fn: (t: number) => t === 0 ? 0 : t === 1 ? 1 : t < 0.5 ? Math.pow(2, 20 * t - 10) / 2 : (2 - Math.pow(2, -20 * t + 10)) / 2 },
+  { label: 'Ease In Out Back', fn: (t: number) => { const c1 = 1.70158; const c2 = c1 * 1.525; return t < 0.5 ? (Math.pow(2 * t, 2) * ((c2 + 1) * 2 * t - c2)) / 2 : (Math.pow(2 * t - 2, 2) * ((c2 + 1) * (t * 2 - 2) + c2) + 2) / 2; } },
+  { label: 'Bounce', fn: (t: number) => { const n = 7.5625; const d = 2.75; if (t < 1 / d) return n * t * t; if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75; if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375; return n * (t -= 2.625 / d) * t + 0.984375; } },
+  { label: 'Elastic', fn: (t: number) => t === 0 ? 0 : t === 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI) / 3) + 1 },
+];
+
+// Rate distribution functions for per-column animation speed
+// Each takes a normalized column index (0 to 1) and returns a speed multiplier
+const RATE_OPTIONS = [
+  { label: 'Linear', fn: (t: number) => 1 - t }, // Left fast, right slow (linear decrease)
+  { label: 'Exponential', fn: (t: number) => Math.pow(1 - t, 2) },
+  { label: 'Exponential Strong', fn: (t: number) => Math.pow(1 - t, 3) },
+  { label: 'Logarithmic', fn: (t: number) => t === 1 ? 0 : 1 - Math.log(1 + t * 9) / Math.log(10) },
+  { label: 'Ease Out Quad', fn: (t: number) => (1 - t) * (1 - t) },
+  { label: 'Ease In Quad', fn: (t: number) => 1 - t * t },
+  { label: 'Ease In Out Quad', fn: (t: number) => t < 0.5 ? 1 - 2 * t * t : Math.pow(-2 * t + 2, 2) / 2 },
+  { label: 'Step (Half)', fn: (t: number) => t < 0.5 ? 1 : 0.2 },
+  { label: 'Sine', fn: (t: number) => Math.cos(t * Math.PI / 2) },
+  { label: 'Constant', fn: () => 1 }, // All columns same speed
+];
+
+// Spacing distribution functions
+// Each takes a normalized index (0 to 1) and returns a normalized position (0 to 1)
+const SPACING_OPTIONS = [
+  { label: 'Linear', fn: (t: number) => t },
+  { label: 'Exponential', fn: (t: number) => Math.pow(t, 2) },
+  { label: 'Exponential Strong', fn: (t: number) => Math.pow(t, 3) },
+  { label: 'Logarithmic', fn: (t: number) => t === 0 ? 0 : Math.log(1 + t * 9) / Math.log(10) },
+  { label: 'Ease In Quad', fn: (t: number) => t * t },
+  { label: 'Ease Out Quad', fn: (t: number) => 1 - (1 - t) * (1 - t) },
+  { label: 'Ease In Out Quad', fn: (t: number) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2 },
+  { label: 'Ease In Cubic', fn: (t: number) => t * t * t },
+  { label: 'Ease Out Cubic', fn: (t: number) => 1 - Math.pow(1 - t, 3) },
+  { label: 'Ease In Out Cubic', fn: (t: number) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2 },
+  { label: 'Sine Wave', fn: (t: number) => Math.sin(t * Math.PI / 2) },
+  { label: 'Circular In', fn: (t: number) => 1 - Math.sqrt(1 - t * t) },
+  { label: 'Circular Out', fn: (t: number) => Math.sqrt(1 - Math.pow(t - 1, 2)) },
+  { label: 'Bounce', fn: (t: number) => { const n = 7.5625; const d = 2.75; if (t < 1 / d) return n * t * t; if (t < 2 / d) return n * (t -= 1.5 / d) * t + 0.75; if (t < 2.5 / d) return n * (t -= 2.25 / d) * t + 0.9375; return n * (t -= 2.625 / d) * t + 0.984375; } },
+  { label: 'Elastic', fn: (t: number) => t === 0 ? 0 : t === 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI) / 3) + 1 },
+];
+
+const expoGridVerticalSketch: SketchConfig = {
+  id: 'expo-grid-vertical',
+  name: 'Expo Grid Vertical',
+  description: 'Columns of text with animated row count',
+  sketch: (p: p5, container: HTMLElement) => {
+    const defaults = {
+      text: 'senvo',
+      resolution: 0,
+      columns: 50,
+      minRows: 10,
+      maxRows: 50,
+      spacingIndex: 0, // Ease In Out Quad
+      easingIndex: 0, // Linear
+      rateIndex: 0, // Linear rate decrease
+      rateAmount: 0.2, // Multiplier for rate effect (0 = all same speed, higher = more difference)
+      speed: 0.01,
+      charSize: 1,
+      columnSpace: 0,
+      flip: false, // Flip left/right rate
+      mirror: true, // Mirror columns (right half mirrors left)
+      bgColor: '#000000',
+      transparentBg: false,
+      strokeColor: '#ffffff',
+      fontIndex: 2, // Roboto Mono
+      fontWeightIndex: 2, // Medium
+      fillText: true,
+      videoDuration: 0,
+      videoFormat: 0,
+      gifFps: 1,
+    };
+
+    const settings = { ...defaults };
+
+    // Helper to draw a character using font
+    const drawFontChar = (g: p5 | p5.Graphics, char: string, size: number) => {
+      const fontWeight = FONT_WEIGHT_OPTIONS[settings.fontWeightIndex].value;
+      const ctx = g.drawingContext as CanvasRenderingContext2D;
+      ctx.font = `${fontWeight} ${size}px "${FONT_OPTIONS[settings.fontIndex]}"`;
+      ctx.textBaseline = 'top';
+      ctx.textAlign = 'center';
+      if (settings.fillText) {
+        ctx.fillStyle = settings.strokeColor;
+        ctx.fillText(char, 0, 0);
+      } else {
+        ctx.strokeStyle = settings.strokeColor;
+        ctx.lineWidth = 1;
+        ctx.strokeText(char, 0, 0);
+      }
+    };
+
+    // ============================================
+    // QUICK SETTINGS PANEL CONFIGURATION
+    // ============================================
+    const setupQuickSettings = (setDisplayScale: (scale: number) => void) => {
+      const panel = QuickSettings.create(0, 0, 'Expo Grid Vertical', container)
+        .addText('Text', settings.text, (v) => { settings.text = v || 'senvo'; })
+        .addDropDown('Font', FONT_OPTIONS, (v) => { settings.fontIndex = v.index; })
+        .addDropDown('Font Weight', FONT_WEIGHT_OPTIONS.map(o => o.label), (v) => { settings.fontWeightIndex = v.index; })
+        .addDropDown('Spacing', SPACING_OPTIONS.map(o => o.label), (v) => { settings.spacingIndex = v.index; })
+        .addDropDown('Easing', EASING_OPTIONS.map(o => o.label), (v) => { settings.easingIndex = v.index; })
+        .addDropDown('Rate Decrease', RATE_OPTIONS.map(o => o.label), (v) => { settings.rateIndex = v.index; })
+        .addRange('Rate Amount', -0.1, 0.1, settings.rateAmount, 0.001, (v) => { settings.rateAmount = v; })
+        .addBoolean('Flip', settings.flip, (v) => { settings.flip = v; })
+        .addBoolean('Mirror', settings.mirror, (v) => { settings.mirror = v; })
+        .addRange('Columns', 1, 30, settings.columns, 1, (v) => { settings.columns = v; })
+        .addRange('Min Rows', 1, 100, settings.minRows, 1, (v) => { settings.minRows = v; })
+        .addRange('Max Rows', 1, 500, settings.maxRows, 1, (v) => { settings.maxRows = v; })
+        .addRange('Speed', 0, 0.05, settings.speed, 0.001, (v) => { settings.speed = v; })
+        .addRange('Char Size', 0.5, 3, settings.charSize, 0.1, (v) => { settings.charSize = v; })
+        .addRange('Column Space', -50, 100, settings.columnSpace, 1, (v) => { settings.columnSpace = v; })
+
+      // Set initial dropdown values
+      panel.setValue('Font', { index: settings.fontIndex, label: FONT_OPTIONS[settings.fontIndex], value: FONT_OPTIONS[settings.fontIndex] });
+      panel.setValue('Font Weight', { index: settings.fontWeightIndex, label: FONT_WEIGHT_OPTIONS[settings.fontWeightIndex].label, value: FONT_WEIGHT_OPTIONS[settings.fontWeightIndex].label });
+      panel.setValue('Spacing', { index: settings.spacingIndex, label: SPACING_OPTIONS[settings.spacingIndex].label, value: SPACING_OPTIONS[settings.spacingIndex].label });
+      panel.setValue('Easing', { index: settings.easingIndex, label: EASING_OPTIONS[settings.easingIndex].label, value: EASING_OPTIONS[settings.easingIndex].label });
+      panel.setValue('Rate Decrease', { index: settings.rateIndex, label: RATE_OPTIONS[settings.rateIndex].label, value: RATE_OPTIONS[settings.rateIndex].label });
+
+      const colorsPanel = QuickSettings.create(200, 0, 'Colors & Actions', container)
+        .addDropDown('Resolution', RESOLUTION_LABELS, (v) => {
+          settings.resolution = v.index;
+          setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
+        })
+        .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
+        .addBoolean('Transparent BG', settings.transparentBg, (v) => { settings.transparentBg = v; })
+        .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
+        .addBoolean('Show FPS', getShowFps(), (v) => { setShowFps(v); })
+        .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'expo-grid-vertical'))
+        .addDropDown('Video Format', VIDEO_FORMAT_LABELS, (v) => { settings.videoFormat = v.index; })
+        .addDropDown('Video Duration', VIDEO_DURATION_LABELS, (v) => { settings.videoDuration = v.index; })
+        .addDropDown('GIF FPS', GIF_FPS_LABELS, (v) => { settings.gifFps = v.index; })
+        .addButton('Record Video', () => {
+          if (isVideoCapturing() || isGifRendering()) return;
+          const canvas = (p as unknown as { canvas?: HTMLCanvasElement }).canvas;
+          if (canvas) {
+            const duration = VIDEO_DURATIONS[settings.videoDuration];
+            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'expo-grid-vertical', undefined, settings.transparentBg);
+          }
+        })
+        .addButton('Reset', () => {
+          const { resolution } = settings;
+          Object.assign(settings, defaults, { resolution });
+          panel.setValue('Text', defaults.text);
+          panel.setValue('Font', { index: defaults.fontIndex, label: FONT_OPTIONS[defaults.fontIndex], value: FONT_OPTIONS[defaults.fontIndex] });
+          panel.setValue('Font Weight', { index: defaults.fontWeightIndex, label: FONT_WEIGHT_OPTIONS[defaults.fontWeightIndex].label, value: FONT_WEIGHT_OPTIONS[defaults.fontWeightIndex].label });
+          panel.setValue('Spacing', { index: defaults.spacingIndex, label: SPACING_OPTIONS[defaults.spacingIndex].label, value: SPACING_OPTIONS[defaults.spacingIndex].label });
+          panel.setValue('Easing', { index: defaults.easingIndex, label: EASING_OPTIONS[defaults.easingIndex].label, value: EASING_OPTIONS[defaults.easingIndex].label });
+          panel.setValue('Rate Decrease', { index: defaults.rateIndex, label: RATE_OPTIONS[defaults.rateIndex].label, value: RATE_OPTIONS[defaults.rateIndex].label });
+          panel.setValue('Rate Amount', defaults.rateAmount);
+          panel.setValue('Flip', defaults.flip);
+          panel.setValue('Mirror', defaults.mirror);
+          panel.setValue('Columns', defaults.columns);
+          panel.setValue('Min Rows', defaults.minRows);
+          panel.setValue('Max Rows', defaults.maxRows);
+          panel.setValue('Speed', defaults.speed);
+          panel.setValue('Char Size', defaults.charSize);
+          panel.setValue('Column Space', defaults.columnSpace);
+          colorsPanel.setValue('Background', defaults.bgColor);
+          colorsPanel.setValue('Transparent BG', defaults.transparentBg);
+          colorsPanel.setValue('Stroke', defaults.strokeColor);
+        })
+        .setCollapsible(true)
+        .collapse();
+    };
+
+    let displayScale = 1;
+    let time = 0;
+
+    const renderScene = (g: p5 | p5.Graphics, w: number, h: number) => {
+      if (settings.transparentBg) {
+        g.clear();
+      } else {
+        g.background(settings.bgColor);
+      }
+
+      const { columns, text, charSize, columnSpace, spacingIndex, minRows, maxRows, flip, mirror } = settings;
+      const textLen = text.length;
+
+      if (textLen < 1) return;
+
+      // Get rate and easing functions
+      const rateFn = RATE_OPTIONS[settings.rateIndex].fn;
+      const easingFn = EASING_OPTIONS[settings.easingIndex].fn;
+
+      // When mirror is enabled, columns * 2 - 1 (rate goes left then back right)
+      const totalColumns = mirror ? columns * 2 - 1 : columns;
+
+      // Calculate column width
+      const totalColumnSpace = (totalColumns - 1) * columnSpace;
+      const availableWidth = w - totalColumnSpace;
+      const columnWidth = availableWidth / totalColumns;
+      const fontSize = columnWidth * charSize * 0.8;
+
+      // Measure character height for positioning
+      const ctx = g.drawingContext as CanvasRenderingContext2D;
+      const fontWeight = FONT_WEIGHT_OPTIONS[settings.fontWeightIndex].value;
+      ctx.font = `${fontWeight} ${fontSize}px "${FONT_OPTIONS[settings.fontIndex]}"`;
+
+      // Use font size as approximate character height
+      const charHeight = fontSize;
+
+      // Available height for positioning (so last char ends at bottom edge)
+      const availableHeight = h - charHeight;
+
+      // Get spacing function
+      const spacingFn = SPACING_OPTIONS[spacingIndex].fn;
+
+      for (let col = 0; col < totalColumns; col++) {
+        const colX = col * (columnWidth + columnSpace) + columnWidth / 2;
+
+        // Calculate rate column index
+        // For mirror mode: 0,1,2,...,columns-1,columns-2,...,1,0 (V shape horizontally)
+        let rateColIndex: number;
+        if (mirror && col >= columns) {
+          // Right half mirrors back: col `columns` -> columns-2, col `columns+1` -> columns-3, etc.
+          rateColIndex = 2 * (columns - 1) - col;
+        } else {
+          rateColIndex = col;
+        }
+
+        // Normalize column index to 0-1 range for rate function
+        const colNormalized = columns > 1 ? rateColIndex / (columns - 1) : 0;
+
+        // Apply flip: if flip is true, invert the normalized value
+        const rateInput = flip ? 1 - colNormalized : colNormalized;
+
+        // Get rate multiplier for this column (0 to 1)
+        const rawRate = rateFn(rateInput);
+
+        // Apply rate amount: lerp between 1 (no effect) and rawRate based on rateAmount
+        // rateAmount = 0: all columns same speed (multiplier = 1)
+        // rateAmount = 1: normal rate effect
+        // rateAmount > 1: exaggerated rate effect
+        const rateMultiplier = 1 - (1 - rawRate) * settings.rateAmount;
+
+        // Calculate this column's time offset based on rate
+        // Higher rate = more time progression
+        const colTime = time * rateMultiplier;
+
+        // Sine wave animation for row count (smooth float value)
+        const sineValue = (Math.sin(colTime) + 1) / 2; // 0 to 1
+
+        // Apply easing to the sine wave for animation curve
+        const easedValue = easingFn(sineValue);
+
+        const animatedRows = minRows + easedValue * (maxRows - minRows);
+
+        // Use the fractional part of animatedRows for smooth animation
+        const wholeRows = Math.floor(animatedRows);
+        const fractionalPart = animatedRows - wholeRows;
+
+        // Draw all characters with spacing distribution
+        for (let row = 0; row <= wholeRows; row++) {
+          const charIndex = row % textLen;
+
+          // For the last row, use fractional position for smooth entry
+          const isLastRow = row === wholeRows;
+
+          // Normalize row index to 0-1 range based on current animated rows
+          const t = animatedRows > 1 ? row / (animatedRows - 1) : 0;
+
+          // Apply spacing function to get position
+          const spacedT = spacingFn(Math.min(t, 1));
+
+          // Map to actual y position (within available height)
+          let y = spacedT * availableHeight;
+
+          // For the incoming last character, slide in from the bottom
+          if (isLastRow && fractionalPart < 1) {
+            const entryProgress = fractionalPart;
+            const offScreenY = h + charHeight;
+            const targetY = y;
+            y = offScreenY + (targetY - offScreenY) * entryProgress;
+          }
+
+          g.push();
+          g.translate(colX, y);
+          drawFontChar(g, text[charIndex], fontSize);
+          g.pop();
+        }
+      }
+    };
+
+    const ctx = {
+      p,
+      container,
+      settings,
+      get displayScale() { return displayScale; },
+      renderScene,
+      filename: 'expo-grid-vertical',
+    };
+
+    p.setup = () => {
+      displayScale = createCanvas(p, container, settings.resolution);
+      setupQuickSettings((scale) => { displayScale = scale; });
+      setupKeyPressed(ctx, () => { time = 0; });
+      setupWindowResized(ctx, (scale) => { displayScale = scale; });
+    };
+
+    p.draw = () => {
+      drawWithScale(p, container, settings.resolution, displayScale, renderScene, () => {
+        time += settings.speed;
+      });
+    };
+  },
+};
+
+export default expoGridVerticalSketch;

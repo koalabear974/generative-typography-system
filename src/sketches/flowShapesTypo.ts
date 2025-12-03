@@ -49,6 +49,7 @@ const flowShapesTypoSketch: SketchConfig = {
       flipGrowth: false,
       debugGrid: false,
       bgColor: '#000000',
+      transparentBg: false,
       strokeColor: '#ffffff',
       fontIndex: 0,
       fontWeightIndex: 1,
@@ -120,6 +121,7 @@ const flowShapesTypoSketch: SketchConfig = {
           setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
         })
         .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
+        .addBoolean('Transparent BG', settings.transparentBg, (v) => { settings.transparentBg = v; })
         .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
         .addBoolean('Show FPS', getShowFps(), (v) => { setShowFps(v); })
         .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'flow-shapes-typo'))
@@ -131,7 +133,7 @@ const flowShapesTypoSketch: SketchConfig = {
           const canvas = (p as unknown as { canvas?: HTMLCanvasElement }).canvas;
           if (canvas) {
             const duration = VIDEO_DURATIONS[settings.videoDuration];
-            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'flow-shapes-typo');
+            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'flow-shapes-typo', undefined, settings.transparentBg);
           }
         })
         .addButton('Reset', () => {
@@ -153,6 +155,7 @@ const flowShapesTypoSketch: SketchConfig = {
           panel.setValue('Mirror', defaults.mirror);
           panel.setValue('Mirror Speed', defaults.mirrorSpeed);
           colorsPanel.setValue('Background', defaults.bgColor);
+          colorsPanel.setValue('Transparent BG', defaults.transparentBg);
           colorsPanel.setValue('Stroke', defaults.strokeColor);
         })
         .setCollapsible(true)
@@ -845,7 +848,11 @@ const flowShapesTypoSketch: SketchConfig = {
     };
 
     const renderScene = (g: p5 | p5.Graphics, w: number, h: number) => {
-      g.background(settings.bgColor);
+      if (settings.transparentBg) {
+        g.clear();
+      } else {
+        g.background(settings.bgColor);
+      }
 
       // Dual circles handle their own scaling from corners
       if (settings.flowDirection === 3) {

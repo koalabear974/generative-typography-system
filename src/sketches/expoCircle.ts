@@ -99,6 +99,7 @@ const expoCircleSketch: SketchConfig = {
       randomOffset: 0, // Random angular offset per circle (0 = none, 1 = full random)
       animDelay: 0, // Delay between animation start/stop per circle
       bgColor: '#000000',
+      transparentBg: false,
       strokeColor: '#ffffff',
       fontIndex: 2, // Roboto Mono
       fontWeightIndex: 2, // Medium
@@ -168,6 +169,7 @@ const expoCircleSketch: SketchConfig = {
           setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
         })
         .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
+        .addBoolean('Transparent BG', settings.transparentBg, (v) => { settings.transparentBg = v; })
         .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
         .addBoolean('Show FPS', getShowFps(), (v) => { setShowFps(v); })
         .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'expo-circle'))
@@ -179,7 +181,7 @@ const expoCircleSketch: SketchConfig = {
           const canvas = (p as unknown as { canvas?: HTMLCanvasElement }).canvas;
           if (canvas) {
             const duration = VIDEO_DURATIONS[settings.videoDuration];
-            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'expo-circle');
+            startVideoCapture(canvas, duration, settings.videoFormat, settings.gifFps, 'expo-circle', undefined, settings.transparentBg);
           }
         })
         .addButton('Reset', () => {
@@ -204,6 +206,7 @@ const expoCircleSketch: SketchConfig = {
           easingPanel.setValue('Rate Decrease', { index: defaults.rateIndex, label: RATE_OPTIONS[defaults.rateIndex].label, value: RATE_OPTIONS[defaults.rateIndex].label });
           easingPanel.setValue('Rate Amount', defaults.rateAmount);
           colorsPanel.setValue('Background', defaults.bgColor);
+          colorsPanel.setValue('Transparent BG', defaults.transparentBg);
           colorsPanel.setValue('Stroke', defaults.strokeColor);
         })
         .setCollapsible(true)
@@ -215,7 +218,11 @@ const expoCircleSketch: SketchConfig = {
     let rotationAngle = 0;
 
     const renderScene = (g: p5 | p5.Graphics, w: number, h: number) => {
-      g.background(settings.bgColor);
+      if (settings.transparentBg) {
+        g.clear();
+      } else {
+        g.background(settings.bgColor);
+      }
 
       const { circles, text, charSize, circleSpace, spacingIndex, minColumns, maxColumns, alternate, randomOffset, animDelay } = settings;
 

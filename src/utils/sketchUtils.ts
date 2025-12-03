@@ -2,7 +2,7 @@ import type p5 from 'p5';
 import GIF from 'gif.js';
 
 // FPS counter toggle state
-let showFpsCounter = true;
+let showFpsCounter = false;
 
 export const getShowFps = (): boolean => showFpsCounter;
 export const setShowFps = (show: boolean): void => { showFpsCounter = show; };
@@ -59,6 +59,13 @@ export const RESOLUTIONS: [number, number, string][] = [
   [1200, 630, '1200x630 (Facebook)'],
   [1500, 500, '1500x500 (Twitter Header)'],
   [1080, 1920, '1080x1920 (Story)'],
+  // Web/Device
+  [1728, 1117, '1728x1117 (Website Hero)'],
+  [3456, 2234, '3456x2234 (Website Hero x2)'],
+  [834, 1194, '834x1194 (Tablet)'],
+  [1668, 2388, '1668x2388 (Tablet x2)'],
+  [393, 852, '393x852 (Phone)'],
+  [786, 1704, '786x1704 (Phone x2)'],
   // Print
   [2480, 3508, 'A4 (300dpi)'],
   [3508, 4961, 'A3 (300dpi)'],
@@ -162,11 +169,12 @@ export const VIDEO_DURATION_LABELS = VIDEO_DURATIONS.map(d => `${d}s`);
 
 /**
  * Video format options
+ * Note: Only GIF supports transparency. WebM via MediaRecorder doesn't preserve alpha channel.
  */
 export const VIDEO_FORMATS = [
   { label: 'WebM', mimeType: 'video/webm', extension: 'webm', type: 'video' },
   { label: 'WebM (VP9)', mimeType: 'video/webm;codecs=vp9', extension: 'webm', type: 'video' },
-  { label: 'GIF', mimeType: 'image/gif', extension: 'gif', type: 'gif' },
+  { label: 'GIF (alpha)', mimeType: 'image/gif', extension: 'gif', type: 'gif' },
 ];
 export const VIDEO_FORMAT_LABELS = VIDEO_FORMATS.map(f => f.label);
 
@@ -211,17 +219,26 @@ const startGifCapture = (
   canvas: HTMLCanvasElement,
   durationSeconds: number,
   fps: number,
-  filename: string
+  filename: string,
+  transparent: boolean = false
 ): void => {
   const delay = 1000 / fps;
 
-  gifEncoder = new GIF({
+  // GIF transparency: use null as transparent color
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const gifOptions: any = {
     workers: 2,
     quality: 10,
     width: canvas.width,
     height: canvas.height,
     workerScript: '/gif.worker.js',
-  });
+  };
+
+  if (transparent) {
+    gifOptions.transparent = 'rgba(0,0,0,0)';
+  }
+
+  gifEncoder = new GIF(gifOptions);
 
   gifEncoder.on('finished', (blob: Blob) => {
     isRendering = false;
@@ -268,7 +285,8 @@ export const startVideoCapture = (
   formatIndex: number = 0,
   gifFpsIndex: number = 1,
   filename: string = 'video',
-  onComplete?: () => void
+  onComplete?: () => void,
+  transparent: boolean = false
 ): void => {
   if (isCapturing || isRendering) {
     console.warn('Video capture or rendering already in progress');
@@ -288,7 +306,7 @@ export const startVideoCapture = (
   // Handle GIF separately
   if (format.type === 'gif') {
     const fps = GIF_FPS_OPTIONS[gifFpsIndex] || 15;
-    startGifCapture(canvas, durationSeconds, fps, filename);
+    startGifCapture(canvas, durationSeconds, fps, filename, transparent);
     return;
   }
 

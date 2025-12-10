@@ -75,9 +75,27 @@ const flowShapesSketch: SketchConfig = {
           settings.resolution = v.index;
           setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
         })
-        .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
+        .addColor('Background', settings.bgColor, (v) => {
+          settings.bgColor = v;
+          colorsPanel.setValue('BG Hex', v);
+        })
+        .addText('BG Hex', settings.bgColor, (v) => {
+          if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+            settings.bgColor = v;
+            colorsPanel.setValue('Background', v);
+          }
+        })
         .addBoolean('Transparent BG', settings.transparentBg, (v) => { settings.transparentBg = v; })
-        .addColor('Stroke', settings.strokeColor, (v) => { settings.strokeColor = v; })
+        .addColor('Stroke', settings.strokeColor, (v) => {
+          settings.strokeColor = v;
+          colorsPanel.setValue('Stroke Hex', v);
+        })
+        .addText('Stroke Hex', settings.strokeColor, (v) => {
+          if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+            settings.strokeColor = v;
+            colorsPanel.setValue('Stroke', v);
+          }
+        })
         .addBoolean('Show FPS', getShowFps(), (v) => { setShowFps(v); })
         .addButton('Save PNG', () => saveAtFullResolution(p, settings.resolution, container.clientWidth, container.clientHeight, renderScene, 'flow-shapes'))
         .addDropDown('Video Format', VIDEO_FORMAT_LABELS, (v) => { settings.videoFormat = v.index; })

@@ -41,8 +41,26 @@ const concentricCirclesSketch: SketchConfig = {
           if (v) p.loop(); else p.noLoop();
         })
         .addRange('Speed', 0.001, 0.05, settings.speed, 0.001, (v) => { settings.speed = v; })
-        .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; })
-        .addColor('Stroke Color', settings.strokeColor, (v) => { settings.strokeColor = v; })
+        .addColor('Background', settings.bgColor, (v) => {
+          settings.bgColor = v;
+          gui.setValue('BG Hex', v);
+        })
+        .addText('BG Hex', settings.bgColor, (v) => {
+          if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+            settings.bgColor = v;
+            gui.setValue('Background', v);
+          }
+        })
+        .addColor('Stroke Color', settings.strokeColor, (v) => {
+          settings.strokeColor = v;
+          gui.setValue('Stroke Hex', v);
+        })
+        .addText('Stroke Hex', settings.strokeColor, (v) => {
+          if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+            settings.strokeColor = v;
+            gui.setValue('Stroke Color', v);
+          }
+        })
         .addButton('Save PNG', () => p.saveCanvas('concentric-circles', 'png'));
     };
 

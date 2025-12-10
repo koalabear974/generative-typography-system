@@ -35,7 +35,18 @@ const wavyLinesSketch: SketchConfig = {
         .addRange('Phase Offset', 0, 2, settings.phaseOffset, 0.1, (v) => { settings.phaseOffset = v; needsRedraw = true; })
         .addRange('Stroke Weight', 0.5, 5, settings.strokeWeight, 0.5, (v) => { settings.strokeWeight = v; needsRedraw = true; })
         .addDropDown('Color Mode', ['Single Color', 'Gradient', 'Rainbow'], (v) => { settings.colorMode = v.index; needsRedraw = true; })
-        .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; needsRedraw = true; })
+        .addColor('Background', settings.bgColor, (v) => {
+          settings.bgColor = v;
+          gui.setValue('BG Hex', v);
+          needsRedraw = true;
+        })
+        .addText('BG Hex', settings.bgColor, (v) => {
+          if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+            settings.bgColor = v;
+            gui.setValue('Background', v);
+            needsRedraw = true;
+          }
+        })
         .addButton('Redraw', () => p.redraw())
         .addButton('Save PNG', () => p.saveCanvas('wavy-lines', 'png'));
 

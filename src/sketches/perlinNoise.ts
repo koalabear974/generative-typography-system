@@ -31,8 +31,30 @@ const perlinNoiseSketch: SketchConfig = {
         .addRange('Line Count', 10, 500, settings.lineCount, 10, (v) => { settings.lineCount = v; needsRedraw = true; })
         .addRange('Line Length', 10, 200, settings.lineLength, 5, (v) => { settings.lineLength = v; needsRedraw = true; })
         .addRange('Stroke Weight', 0.5, 5, settings.strokeWeight, 0.5, (v) => { settings.strokeWeight = v; needsRedraw = true; })
-        .addColor('Background', settings.bgColor, (v) => { settings.bgColor = v; needsRedraw = true; })
-        .addColor('Stroke Color', settings.strokeColor, (v) => { settings.strokeColor = v; needsRedraw = true; })
+        .addColor('Background', settings.bgColor, (v) => {
+          settings.bgColor = v;
+          gui.setValue('BG Hex', v);
+          needsRedraw = true;
+        })
+        .addText('BG Hex', settings.bgColor, (v) => {
+          if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+            settings.bgColor = v;
+            gui.setValue('Background', v);
+            needsRedraw = true;
+          }
+        })
+        .addColor('Stroke Color', settings.strokeColor, (v) => {
+          settings.strokeColor = v;
+          gui.setValue('Stroke Hex', v);
+          needsRedraw = true;
+        })
+        .addText('Stroke Hex', settings.strokeColor, (v) => {
+          if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
+            settings.strokeColor = v;
+            gui.setValue('Stroke Color', v);
+            needsRedraw = true;
+          }
+        })
         .addButton('Redraw', () => p.redraw())
         .addButton('Save PNG', () => p.saveCanvas('perlin-noise', 'png'));
 

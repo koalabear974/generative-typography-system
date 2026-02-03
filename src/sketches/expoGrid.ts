@@ -1,7 +1,7 @@
 import type p5 from 'p5';
 import QuickSettings from 'quicksettings';
 import type { SketchConfig } from '../types/sketch';
-import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps } from '../utils/sketchUtils';
+import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView } from '../utils/sketchUtils';
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 
 const FONT_OPTIONS = [
@@ -40,19 +40,20 @@ const EASING_OPTIONS = [
   { label: 'Elastic', fn: (t: number) => t === 0 ? 0 : t === 1 ? 1 : Math.pow(2, -10 * t) * Math.sin((t * 10 - 0.75) * (2 * Math.PI) / 3) + 1 },
 ];
 
-// Rate distribution functions for per-row animation speed
-// Each takes a normalized row index (0 to 1) and returns a speed multiplier
+// Phase offset distribution functions for per-row animation
+// Each takes a normalized row index (0 to 1) and returns a phase offset (0 to 1)
+// This creates a consistent wave pattern that doesn't drift over time
 const RATE_OPTIONS = [
-  { label: 'Linear', fn: (t: number) => 1 - t }, // Top fast, bottom slow (linear decrease)
-  { label: 'Exponential', fn: (t: number) => Math.pow(1 - t, 2) },
-  { label: 'Exponential Strong', fn: (t: number) => Math.pow(1 - t, 3) },
-  { label: 'Logarithmic', fn: (t: number) => t === 1 ? 0 : 1 - Math.log(1 + t * 9) / Math.log(10) },
-  { label: 'Ease Out Quad', fn: (t: number) => (1 - t) * (1 - t) },
-  { label: 'Ease In Quad', fn: (t: number) => 1 - t * t },
-  { label: 'Ease In Out Quad', fn: (t: number) => t < 0.5 ? 1 - 2 * t * t : Math.pow(-2 * t + 2, 2) / 2 },
-  { label: 'Step (Half)', fn: (t: number) => t < 0.5 ? 1 : 0.2 },
-  { label: 'Sine', fn: (t: number) => Math.cos(t * Math.PI / 2) },
-  { label: 'Constant', fn: () => 1 }, // All rows same speed
+  { label: 'Linear', fn: (t: number) => t }, // Linear phase offset
+  { label: 'Exponential', fn: (t: number) => Math.pow(t, 2) },
+  { label: 'Exponential Strong', fn: (t: number) => Math.pow(t, 3) },
+  { label: 'Logarithmic', fn: (t: number) => t === 0 ? 0 : Math.log(1 + t * 9) / Math.log(10) },
+  { label: 'Ease Out Quad', fn: (t: number) => 1 - (1 - t) * (1 - t) },
+  { label: 'Ease In Quad', fn: (t: number) => t * t },
+  { label: 'Ease In Out Quad', fn: (t: number) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2 },
+  { label: 'Step (Half)', fn: (t: number) => t < 0.5 ? 0 : 0.5 },
+  { label: 'Sine', fn: (t: number) => Math.sin(t * Math.PI / 2) },
+  { label: 'Constant', fn: () => 0 }, // All rows same phase (no wave)
 ];
 
 // Spacing distribution functions
@@ -89,7 +90,7 @@ const expoGridSketch: SketchConfig = {
       spacingIndex: 6, // Ease In Out Quad
       easingIndex: 0, // Linear
       rateIndex: 0, // Linear rate decrease
-      rateAmount: 0.2, // Multiplier for rate effect (0 = all same speed, higher = more difference)
+      rateAmount: 0.5, // Phase offset amount (0 = all same phase, 1 = full cycle offset)
       speed: 0.01,
       charSize: 1,
       lineSpace: 0,
@@ -135,7 +136,7 @@ const expoGridSketch: SketchConfig = {
         .addDropDown('Spacing', SPACING_OPTIONS.map(o => o.label), (v) => { settings.spacingIndex = v.index; })
         .addDropDown('Easing', EASING_OPTIONS.map(o => o.label), (v) => { settings.easingIndex = v.index; })
         .addDropDown('Rate Decrease', RATE_OPTIONS.map(o => o.label), (v) => { settings.rateIndex = v.index; })
-        .addRange('Rate Amount', -0.1, 0.1, settings.rateAmount, 0.001, (v) => { settings.rateAmount = v; })
+        .addRange('Phase Amount', -2, 2, settings.rateAmount, 0.001, (v) => { settings.rateAmount = v; })
         .addBoolean('Flip', settings.flip, (v) => { settings.flip = v; })
         .addBoolean('Mirror', settings.mirror, (v) => { settings.mirror = v; })
         .addRange('Rows', 1, 30, settings.rows, 1, (v) => { settings.rows = v; })
@@ -157,6 +158,7 @@ const expoGridSketch: SketchConfig = {
           settings.resolution = v.index;
           setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
         })
+        .addButton('100% View', () => { toggleFullView(container, p, settings, setDisplayScale); })
         .addColor('Background', settings.bgColor, (v) => {
           settings.bgColor = v;
           colorsPanel.setValue('BG Hex', v);
@@ -200,7 +202,7 @@ const expoGridSketch: SketchConfig = {
           panel.setValue('Spacing', { index: defaults.spacingIndex, label: SPACING_OPTIONS[defaults.spacingIndex].label, value: SPACING_OPTIONS[defaults.spacingIndex].label });
           panel.setValue('Easing', { index: defaults.easingIndex, label: EASING_OPTIONS[defaults.easingIndex].label, value: EASING_OPTIONS[defaults.easingIndex].label });
           panel.setValue('Rate Decrease', { index: defaults.rateIndex, label: RATE_OPTIONS[defaults.rateIndex].label, value: RATE_OPTIONS[defaults.rateIndex].label });
-          panel.setValue('Rate Amount', defaults.rateAmount);
+          panel.setValue('Phase Amount', defaults.rateAmount);
           panel.setValue('Flip', defaults.flip);
           panel.setValue('Mirror', defaults.mirror);
           panel.setValue('Rows', defaults.rows);
@@ -281,18 +283,17 @@ const expoGridSketch: SketchConfig = {
         // Apply flip: if flip is true, invert the normalized value
         const rateInput = flip ? 1 - rowNormalized : rowNormalized;
 
-        // Get rate multiplier for this row (0 to 1)
-        const rawRate = rateFn(rateInput);
+        // Get phase offset for this row (0 to 1)
+        const rawPhaseOffset = rateFn(rateInput);
 
-        // Apply rate amount: lerp between 1 (no effect) and rawRate based on rateAmount
-        // rateAmount = 0: all rows same speed (multiplier = 1)
-        // rateAmount = 1: normal rate effect
-        // rateAmount > 1: exaggerated rate effect
-        const rateMultiplier = 1 - (1 - rawRate) * settings.rateAmount;
+        // Apply rate amount to scale the phase offset
+        // rateAmount controls how much phase difference between rows
+        // Multiply by 2*PI to convert to radians for the sine wave
+        const phaseOffset = rawPhaseOffset * settings.rateAmount * Math.PI * 2;
 
-        // Calculate this row's time offset based on rate
-        // Higher rate = more time progression
-        const rowTime = time * rateMultiplier;
+        // Calculate this row's time with phase offset
+        // All rows run at the same speed, but with different phase offsets
+        const rowTime = time + phaseOffset;
 
         // Sine wave animation for column count (smooth float value)
         const sineValue = (Math.sin(rowTime) + 1) / 2; // 0 to 1

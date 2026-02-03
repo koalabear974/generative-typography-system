@@ -1,7 +1,7 @@
 import type p5 from 'p5';
 import QuickSettings from 'quicksettings';
 import type { SketchConfig } from '../types/sketch';
-import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps } from '../utils/sketchUtils';
+import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView } from '../utils/sketchUtils';
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 
 const FONT_OPTIONS = [
@@ -152,6 +152,7 @@ const expoCircle2Sketch: SketchConfig = {
           settings.resolution = v.index;
           setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
         })
+        .addButton('100% View', () => { toggleFullView(container, p, settings, setDisplayScale); })
         .addColor('Background', settings.bgColor, (v) => {
           settings.bgColor = v;
           colorsPanel.setValue('BG Hex', v);

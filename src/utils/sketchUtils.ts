@@ -117,8 +117,8 @@ export const getDisplayScale = (
   if (isFullscreen(resolutionIndex)) {
     return 1;
   }
-  const maxW = containerWidth - QS_PANEL_WIDTH;
-  const maxH = containerHeight - QS_PANEL_MARGIN;
+  const maxW = fullViewActive ? containerWidth : containerWidth - QS_PANEL_WIDTH;
+  const maxH = fullViewActive ? containerHeight : containerHeight - QS_PANEL_MARGIN;
   return Math.min(maxW / targetWidth, maxH / targetHeight, 1);
 };
 
@@ -377,6 +377,136 @@ export const startVideoCapture = (
 /**
  * Stop video capture and save the file
  */
+// Full view state
+let fullViewActive = false;
+let fullViewExitButton: HTMLButtonElement | null = null;
+let fullViewOriginalStyles: { [key: string]: string } | null = null;
+
+export const isFullView = (): boolean => fullViewActive;
+
+/**
+ * Toggle 100% full view mode.
+ * Hides all UI chrome and shows canvas only with a floating exit button.
+ */
+export const toggleFullView = (
+  container: HTMLElement,
+  p: p5,
+  settings: { resolution: number },
+  setDisplayScale: (scale: number) => void
+): void => {
+  if (fullViewActive) {
+    exitFullView(container, p, settings, setDisplayScale);
+  } else {
+    enterFullView(container, p, settings, setDisplayScale);
+  }
+};
+
+const enterFullView = (
+  container: HTMLElement,
+  p: p5,
+  settings: { resolution: number },
+  setDisplayScale: (scale: number) => void
+): void => {
+  fullViewActive = true;
+
+  // Save original container styles
+  fullViewOriginalStyles = {
+    position: container.style.position,
+    top: container.style.top,
+    left: container.style.left,
+    width: container.style.width,
+    height: container.style.height,
+    zIndex: container.style.zIndex,
+  };
+
+  // Make container fill the viewport
+  container.style.position = 'fixed';
+  container.style.top = '0';
+  container.style.left = '0';
+  container.style.width = '100vw';
+  container.style.height = '100vh';
+  container.style.zIndex = '9999';
+
+  // Hide all QuickSettings panels inside the container
+  const qsPanels = container.querySelectorAll('.qs_main');
+  qsPanels.forEach((panel) => {
+    (panel as HTMLElement).style.display = 'none';
+  });
+
+  // Resize canvas to fill screen
+  setTimeout(() => {
+    setDisplayScale(updateCanvasSize(p, settings.resolution, window.innerWidth, window.innerHeight));
+  }, 50);
+
+  // Create floating exit button
+  fullViewExitButton = document.createElement('button');
+  fullViewExitButton.textContent = 'Exit Full View';
+  Object.assign(fullViewExitButton.style, {
+    position: 'fixed',
+    top: '16px',
+    right: '16px',
+    zIndex: '10000',
+    padding: '8px 16px',
+    background: 'rgba(255, 255, 255, 0.15)',
+    backdropFilter: 'blur(8px)',
+    color: '#fff',
+    border: '1px solid rgba(255, 255, 255, 0.3)',
+    borderRadius: '6px',
+    cursor: 'pointer',
+    fontSize: '13px',
+    fontFamily: 'system-ui, sans-serif',
+    transition: 'opacity 0.2s',
+    opacity: '0.6',
+  });
+  fullViewExitButton.addEventListener('mouseenter', () => {
+    if (fullViewExitButton) fullViewExitButton.style.opacity = '1';
+  });
+  fullViewExitButton.addEventListener('mouseleave', () => {
+    if (fullViewExitButton) fullViewExitButton.style.opacity = '0.6';
+  });
+  fullViewExitButton.addEventListener('click', () => {
+    exitFullView(container, p, settings, setDisplayScale);
+  });
+  document.body.appendChild(fullViewExitButton);
+};
+
+const exitFullView = (
+  container: HTMLElement,
+  p: p5,
+  settings: { resolution: number },
+  setDisplayScale: (scale: number) => void
+): void => {
+  fullViewActive = false;
+
+  // Restore container styles
+  if (fullViewOriginalStyles) {
+    container.style.position = fullViewOriginalStyles.position;
+    container.style.top = fullViewOriginalStyles.top;
+    container.style.left = fullViewOriginalStyles.left;
+    container.style.width = fullViewOriginalStyles.width;
+    container.style.height = fullViewOriginalStyles.height;
+    container.style.zIndex = fullViewOriginalStyles.zIndex;
+    fullViewOriginalStyles = null;
+  }
+
+  // Show all QuickSettings panels
+  const qsPanels = container.querySelectorAll('.qs_main');
+  qsPanels.forEach((panel) => {
+    (panel as HTMLElement).style.display = '';
+  });
+
+  // Remove the floating exit button
+  if (fullViewExitButton) {
+    fullViewExitButton.remove();
+    fullViewExitButton = null;
+  }
+
+  // Resize canvas back to container size
+  setTimeout(() => {
+    setDisplayScale(updateCanvasSize(p, settings.resolution, container.clientWidth, container.clientHeight));
+  }, 50);
+};
+
 export const stopVideoCapture = (): void => {
   if (!isCapturing) return;
 

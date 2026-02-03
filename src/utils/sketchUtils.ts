@@ -1,6 +1,48 @@
 import type p5 from 'p5';
 import GIF from 'gif.js';
 
+// Persistent settings via localStorage
+const SETTINGS_KEY_PREFIX = 'sketch-settings-';
+
+/**
+ * Create a settings object that auto-saves to localStorage on every change.
+ * Loads previously saved values on creation, falling back to defaults.
+ */
+export const createPersistentSettings = <T extends Record<string, unknown>>(
+  sketchId: string,
+  defaults: T
+): T => {
+  let saved: Partial<T> = {};
+  try {
+    const stored = localStorage.getItem(SETTINGS_KEY_PREFIX + sketchId);
+    if (stored) {
+      saved = JSON.parse(stored);
+    }
+  } catch {
+    // ignore corrupt data
+  }
+
+  // Merge: only apply saved values whose key exists in defaults and type matches
+  const merged = { ...defaults } as Record<string, unknown>;
+  for (const key of Object.keys(defaults)) {
+    if (key in saved && typeof (saved as Record<string, unknown>)[key] === typeof (defaults as Record<string, unknown>)[key]) {
+      merged[key] = (saved as Record<string, unknown>)[key];
+    }
+  }
+
+  return new Proxy(merged as T, {
+    set(target, prop, value) {
+      const result = Reflect.set(target, prop, value);
+      try {
+        localStorage.setItem(SETTINGS_KEY_PREFIX + sketchId, JSON.stringify(target));
+      } catch {
+        // storage full or unavailable
+      }
+      return result;
+    },
+  });
+};
+
 // FPS counter toggle state
 let showFpsCounter = false;
 

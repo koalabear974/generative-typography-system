@@ -1,7 +1,7 @@
 import type p5 from 'p5';
 import QuickSettings from 'quicksettings';
 import type { SketchConfig } from '../types/sketch';
-import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView } from '../utils/sketchUtils';
+import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView, createPersistentSettings } from '../utils/sketchUtils';
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 import { drawChar } from '../utils/drawChars';
 
@@ -37,7 +37,7 @@ const flowShapesSketch: SketchConfig = {
       gifFps: 1, // Index into GIF_FPS_OPTIONS (15fps)
     };
 
-    const settings = { ...defaults };
+    const settings = createPersistentSettings('flow-shapes', defaults);
 
     // ============================================
     // QUICK SETTINGS PANEL CONFIGURATION
@@ -132,6 +132,12 @@ const flowShapesSketch: SketchConfig = {
         })
         .setCollapsible(true)
         .collapse();
+
+      panel.setValue('Flow Direction', { index: settings.flowDirection });
+      colorsPanel.setValue('Resolution', { index: settings.resolution });
+      colorsPanel.setValue('Video Format', { index: settings.videoFormat });
+      colorsPanel.setValue('Video Duration', { index: settings.videoDuration });
+      colorsPanel.setValue('GIF FPS', { index: settings.gifFps });
     };
 
 

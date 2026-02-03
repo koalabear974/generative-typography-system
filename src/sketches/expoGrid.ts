@@ -1,7 +1,7 @@
 import type p5 from 'p5';
 import QuickSettings from 'quicksettings';
 import type { SketchConfig } from '../types/sketch';
-import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView } from '../utils/sketchUtils';
+import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView, createPersistentSettings } from '../utils/sketchUtils';
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 
 const FONT_OPTIONS = [
@@ -108,7 +108,7 @@ const expoGridSketch: SketchConfig = {
       gifFps: 1,
     };
 
-    const settings = { ...defaults };
+    const settings = createPersistentSettings('expo-grid', defaults);
 
     // Helper to draw a character using font
     const drawFontChar = (g: p5 | p5.Graphics, char: string, size: number) => {
@@ -218,6 +218,12 @@ const expoGridSketch: SketchConfig = {
         })
         .setCollapsible(true)
         .collapse();
+
+      // Restore saved dropdown values for colors panel
+      colorsPanel.setValue('Resolution', { index: settings.resolution });
+      colorsPanel.setValue('Video Format', { index: settings.videoFormat });
+      colorsPanel.setValue('Video Duration', { index: settings.videoDuration });
+      colorsPanel.setValue('GIF FPS', { index: settings.gifFps });
     };
 
     let displayScale = 1;

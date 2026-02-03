@@ -1,7 +1,7 @@
 import type p5 from 'p5';
 import QuickSettings from 'quicksettings';
 import type { SketchConfig } from '../types/sketch';
-import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView } from '../utils/sketchUtils';
+import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView, createPersistentSettings } from '../utils/sketchUtils';
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 
 const FONT_OPTIONS = [
@@ -85,7 +85,7 @@ const explodeWordSketch: SketchConfig = {
       gifFps: 1,
     };
 
-    const settings = { ...defaults };
+    const settings = createPersistentSettings('explode-word', defaults);
     let cubes: Cube[] = [];
     let isHovering = false;
     // Animation progress: 0 = font, 0.5 = squares, 1 = exploded
@@ -262,6 +262,11 @@ const explodeWordSketch: SketchConfig = {
         .setCollapsible(true)
         .setDraggable(true)
         .collapse();
+
+      colorsPanel.setValue('Resolution', { index: settings.resolution });
+      colorsPanel.setValue('Video Format', { index: settings.videoFormat });
+      colorsPanel.setValue('Video Duration', { index: settings.videoDuration });
+      colorsPanel.setValue('GIF FPS', { index: settings.gifFps });
     };
 
     let displayScale = 1;

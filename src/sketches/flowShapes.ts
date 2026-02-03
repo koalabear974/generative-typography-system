@@ -3,6 +3,7 @@ import QuickSettings from 'quicksettings';
 import type { SketchConfig } from '../types/sketch';
 import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView, createPersistentSettings } from '../utils/sketchUtils';
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
+import { setupPresetsPanel } from '../utils/presetsPanel';
 import { drawChar } from '../utils/drawChars';
 
 const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle', 'Dual Circle TR-BL', 'Dual Circle TL-BR', 'Arc Bottom', 'Vertical Arcs', 'Horizontal Split', 'Vertical Split'];
@@ -138,6 +139,8 @@ const flowShapesSketch: SketchConfig = {
       colorsPanel.setValue('Video Format', { index: settings.videoFormat });
       colorsPanel.setValue('Video Duration', { index: settings.videoDuration });
       colorsPanel.setValue('GIF FPS', { index: settings.gifFps });
+
+      setupPresetsPanel(container, 'flow-shapes', settings, 400, 0);
     };
 
 

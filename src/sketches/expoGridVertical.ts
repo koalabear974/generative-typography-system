@@ -3,6 +3,7 @@ import QuickSettings from 'quicksettings';
 import type { SketchConfig } from '../types/sketch';
 import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView, createPersistentSettings } from '../utils/sketchUtils';
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
+import { setupPresetsPanel } from '../utils/presetsPanel';
 
 const FONT_OPTIONS = [
   'IBM Plex Mono',
@@ -224,6 +225,8 @@ const expoGridVerticalSketch: SketchConfig = {
       colorsPanel.setValue('Video Format', { index: settings.videoFormat });
       colorsPanel.setValue('Video Duration', { index: settings.videoDuration });
       colorsPanel.setValue('GIF FPS', { index: settings.gifFps });
+
+      setupPresetsPanel(container, 'expo-grid-vertical', settings, 400, 0);
     };
 
     let displayScale = 1;

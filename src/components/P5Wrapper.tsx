@@ -14,6 +14,7 @@ const preloadFonts = async () => {
     await Promise.all([
       document.fonts.load('16px "IBM Plex Mono"'),
       document.fonts.load('16px "MNKY Elsa"'),
+      document.fonts.load('16px "MNKY Klaus"'),
       document.fonts.load('16px "Roboto Mono"'),
     ]);
     // Wait for all fonts to be ready

@@ -23,6 +23,7 @@ let currentCaptureFormat: string = 'webm';
 // Font options - IBM Plex Mono loaded separately
 export const FONTS = [
   'IBM Plex Mono',
+  'MNKY Klaus',
   'monospace',
   'Arial',
   'Helvetica',

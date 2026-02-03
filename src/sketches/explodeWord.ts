@@ -7,6 +7,7 @@ import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from
 const FONT_OPTIONS = [
   'IBM Plex Mono',
   'MNKY Elsa',
+  'MNKY Klaus',
   'Roboto Mono',
   'Arial',
   'Helvetica',
@@ -77,7 +78,7 @@ const explodeWordSketch: SketchConfig = {
       bgColor: '#000000',
       transparentBg: false,
       textColor: '#ffffff',
-      fontIndex: 4, // Helvetica
+      fontIndex: 5, // Helvetica
       fontWeightIndex: 3, // Bold
       videoDuration: 0,
       videoFormat: 0,

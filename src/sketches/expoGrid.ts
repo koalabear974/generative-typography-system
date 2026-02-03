@@ -7,6 +7,7 @@ import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from
 const FONT_OPTIONS = [
   'IBM Plex Mono',
   'MNKY Elsa',
+  'MNKY Klaus',
   'Roboto Mono',
   'Arial',
   'Helvetica',
@@ -99,7 +100,7 @@ const expoGridSketch: SketchConfig = {
       bgColor: '#000000',
       transparentBg: false,
       strokeColor: '#ffffff',
-      fontIndex: 2, // Roboto Mono
+      fontIndex: 3, // Roboto Mono
       fontWeightIndex: 2, // Medium
       fillText: true,
       videoDuration: 0,

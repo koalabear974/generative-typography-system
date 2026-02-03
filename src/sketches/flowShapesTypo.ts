@@ -9,6 +9,7 @@ const FLOW_DIRECTIONS = ['Horizontal', 'Vertical', 'Centered Circle', 'Dual Circ
 const FONT_OPTIONS = [
   'IBM Plex Mono',
   'MNKY Elsa',
+  'MNKY Klaus',
   'Roboto Mono',
   'Arial',
   'Helvetica',

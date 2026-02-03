@@ -30,13 +30,18 @@ export const createPersistentSettings = <T extends Record<string, unknown>>(
     }
   }
 
+  let saving = false;
   return new Proxy(merged as T, {
     set(target, prop, value) {
       const result = Reflect.set(target, prop, value);
-      try {
-        localStorage.setItem(SETTINGS_KEY_PREFIX + sketchId, JSON.stringify(target));
-      } catch {
-        // storage full or unavailable
+      if (!saving) {
+        saving = true;
+        try {
+          localStorage.setItem(SETTINGS_KEY_PREFIX + sketchId, JSON.stringify(target));
+        } catch {
+          // storage full or unavailable
+        }
+        saving = false;
       }
       return result;
     },

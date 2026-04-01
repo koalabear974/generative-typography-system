@@ -226,7 +226,9 @@ const expoGridVerticalSketch: SketchConfig = {
       colorsPanel.setValue('Video Duration', { index: settings.videoDuration });
       colorsPanel.setValue('GIF FPS', { index: settings.gifFps });
 
-      setupPresetsPanel(container, 'expo-grid-vertical', settings, 400, 0);
+      setupPresetsPanel(container, 'expo-grid-vertical', settings, 400, 0, () =>
+        generateExpoGridVerticalHTML(settings, FONT_OPTIONS, FONT_WEIGHT_OPTIONS, EASING_OPTIONS, RATE_OPTIONS, SPACING_OPTIONS)
+      );
     };
 
     let displayScale = 1;
@@ -369,5 +371,130 @@ const expoGridVerticalSketch: SketchConfig = {
     };
   },
 };
+
+const GV_RENDER_KEYS = [
+  'transparentBg', 'bgColor', 'text', 'columns', 'minRows', 'maxRows',
+  'columnSpace', 'charSize', 'rateAmount', 'flip', 'mirror', 'fillText', 'strokeColor', 'speed',
+] as const;
+
+const GV_GF_WEIGHT: Record<string, string> = { '100': '100', 'normal': '400', '500': '500', 'bold': '700' };
+const GV_GF_FAMILY: Record<string, string> = { 'IBM Plex Mono': 'IBM+Plex+Mono', 'Roboto Mono': 'Roboto+Mono' };
+
+function generateExpoGridVerticalHTML(
+  settings: Record<string, unknown>,
+  fontOptions: string[],
+  fontWeightOptions: { label: string; value: string }[],
+  easingOptions: { label: string; fn: (t: number) => number }[],
+  rateOptions: { label: string; fn: (t: number) => number }[],
+  spacingOptions: { label: string; fn: (t: number) => number }[],
+): string {
+  const easingFn = easingOptions[settings.easingIndex as number].fn.toString();
+  const rateFn = rateOptions[settings.rateIndex as number].fn.toString();
+  const spacingFn = spacingOptions[settings.spacingIndex as number].fn.toString();
+  const fontName = fontOptions[settings.fontIndex as number];
+  const fontWeightValue = fontWeightOptions[settings.fontWeightIndex as number].value;
+
+  const gfSlug = GV_GF_FAMILY[fontName];
+  const gfWeight = GV_GF_WEIGHT[fontWeightValue] ?? '400';
+  const fontLink = gfSlug
+    ? `<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=${gfSlug}:wght@${gfWeight}&display=swap" rel="stylesheet">`
+    : '';
+
+  const s: Record<string, unknown> = {};
+  for (const key of GV_RENDER_KEYS) { s[key] = settings[key]; }
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:${settings.bgColor as string}}canvas{display:block}</style>
+${fontLink}
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/p5@2.1.1/lib/p5.min.js"></script>
+<script>
+(function () {
+var S = ${JSON.stringify(s)};
+var fontName = ${JSON.stringify(fontName)};
+var fontWeight = ${JSON.stringify(fontWeightValue)};
+var easingFn = ${easingFn};
+var rateFn = ${rateFn};
+var spacingFn = ${spacingFn};
+
+new p5(function (p) {
+  var time = 0;
+
+  p.setup = function () {
+    p.createCanvas(window.innerWidth, window.innerHeight);
+    p.noStroke();
+  };
+
+  p.draw = function () {
+    renderScene(p, p.width, p.height);
+    time += S.speed;
+  };
+
+  p.windowResized = function () {
+    p.resizeCanvas(window.innerWidth, window.innerHeight);
+  };
+
+  function renderScene(g, w, h) {
+    if (S.transparentBg) { g.clear(); } else { g.background(S.bgColor); }
+
+    var text = S.text, textLen = text.length;
+    if (textLen < 1) return;
+
+    var totalColumns = S.mirror ? S.columns * 2 - 1 : S.columns;
+    var columnWidth = (w - (totalColumns - 1) * S.columnSpace) / totalColumns;
+    var fontSize = columnWidth * S.charSize * 0.8;
+    var charHeight = fontSize;
+    var availableHeight = h - charHeight;
+
+    var ctx2d = g.drawingContext;
+
+    for (var col = 0; col < totalColumns; col++) {
+      var colX = col * (columnWidth + S.columnSpace) + columnWidth / 2;
+      var rateColIndex = (S.mirror && col >= S.columns) ? 2 * (S.columns - 1) - col : col;
+      var colNorm = S.columns > 1 ? rateColIndex / (S.columns - 1) : 0;
+      var phaseOffset = rateFn(S.flip ? 1 - colNorm : colNorm) * S.rateAmount * Math.PI * 2;
+      var sineVal = (Math.sin(time + phaseOffset) + 1) / 2;
+      var animRows = S.minRows + easingFn(sineVal) * (S.maxRows - S.minRows);
+      var wholeRows = Math.floor(animRows);
+      var frac = animRows - wholeRows;
+
+      for (var row = 0; row <= wholeRows; row++) {
+        var t = animRows > 1 ? row / (animRows - 1) : 0;
+        var y = spacingFn(Math.min(t, 1)) * availableHeight;
+
+        if (row === wholeRows && frac < 1) {
+          var offY = h + charHeight;
+          y = offY + (y - offY) * frac;
+        }
+
+        g.push();
+        g.translate(colX, y);
+        ctx2d.font = fontWeight + ' ' + fontSize + 'px "' + fontName + '"';
+        ctx2d.textBaseline = 'top';
+        ctx2d.textAlign = 'center';
+        if (S.fillText) {
+          ctx2d.fillStyle = S.strokeColor;
+          ctx2d.fillText(text[row % textLen], 0, 0);
+        } else {
+          ctx2d.strokeStyle = S.strokeColor;
+          ctx2d.lineWidth = 1;
+          ctx2d.strokeText(text[row % textLen], 0, 0);
+        }
+        g.pop();
+      }
+    }
+  }
+});
+})();
+</script>
+</body>
+</html>`;
+}
 
 export default expoGridVerticalSketch;

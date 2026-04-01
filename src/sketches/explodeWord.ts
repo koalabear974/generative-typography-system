@@ -269,7 +269,9 @@ const explodeWordSketch: SketchConfig = {
       colorsPanel.setValue('Video Duration', { index: settings.videoDuration });
       colorsPanel.setValue('GIF FPS', { index: settings.gifFps });
 
-      setupPresetsPanel(container, 'explode-word', settings, 400, 0);
+      setupPresetsPanel(container, 'explode-word', settings, 400, 0, () =>
+        generateExplodeWordHTML(settings, FONT_OPTIONS, FONT_WEIGHT_OPTIONS, EASING_OPTIONS)
+      );
     };
 
     let displayScale = 1;
@@ -462,5 +464,236 @@ const explodeWordSketch: SketchConfig = {
     setupWindowResized({ p, container, settings, displayScale, renderScene, filename: 'explode-word' }, (scale) => { displayScale = scale; needsRebuild = true; });
   },
 };
+
+const EW_RENDER_KEYS = [
+  'transparentBg', 'bgColor', 'text', 'fontSize', 'cubeSize', 'explodeArea',
+  'transitionSpeed', 'explodeSpeed', 'holdDelay', 'textColor',
+] as const;
+
+const EW_GF_WEIGHT: Record<string, string> = { '100': '100', 'normal': '400', '500': '500', 'bold': '700' };
+const EW_GF_FAMILY: Record<string, string> = { 'IBM Plex Mono': 'IBM+Plex+Mono', 'Roboto Mono': 'Roboto+Mono' };
+
+function generateExplodeWordHTML(
+  settings: Record<string, unknown>,
+  fontOptions: string[],
+  fontWeightOptions: { label: string; value: string }[],
+  easingOptions: { label: string; fn: (t: number) => number }[],
+): string {
+  const easingFn = easingOptions[settings.easingIndex as number].fn.toString();
+  const fontName = fontOptions[settings.fontIndex as number];
+  const fontWeightValue = fontWeightOptions[settings.fontWeightIndex as number].value;
+
+  const gfSlug = EW_GF_FAMILY[fontName];
+  const gfWeight = EW_GF_WEIGHT[fontWeightValue] ?? '400';
+  const fontLink = gfSlug
+    ? `<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=${gfSlug}:wght@${gfWeight}&display=swap" rel="stylesheet">`
+    : '';
+
+  const s: Record<string, unknown> = {};
+  for (const key of EW_RENDER_KEYS) { s[key] = settings[key]; }
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:${settings.bgColor as string}}canvas{display:block;cursor:pointer}</style>
+${fontLink}
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/p5@2.1.1/lib/p5.min.js"></script>
+<script>
+(function () {
+var S = ${JSON.stringify(s)};
+var fontName = ${JSON.stringify(fontName)};
+var fontWeight = ${JSON.stringify(fontWeightValue)};
+var easingFn = ${easingFn};
+
+new p5(function (p) {
+  var cubes = [];
+  var isHovering = false;
+  var animProgress = 0;
+  var holdTimer = 0;
+  var isFloating = false;
+  var textGraphics = null;
+  var needsRebuild = true;
+
+  p.setup = function () {
+    p.createCanvas(window.innerWidth, window.innerHeight);
+    p.frameRate(60);
+  };
+
+  p.draw = function () {
+    renderScene(p, p.width, p.height);
+  };
+
+  p.windowResized = function () {
+    p.resizeCanvas(window.innerWidth, window.innerHeight);
+    needsRebuild = true;
+  };
+
+  p.mousePressed = function () {
+    var mx = p.mouseX, my = p.mouseY;
+    if (mx >= 0 && mx <= p.width && my >= 0 && my <= p.height) {
+      isHovering = !isHovering;
+    }
+  };
+
+  function buildCubes(w, h) {
+    cubes = [];
+    if (textGraphics) textGraphics.remove();
+    textGraphics = p.createGraphics(w, h);
+    textGraphics.pixelDensity(1);
+
+    var ctx2d = textGraphics.drawingContext;
+    ctx2d.font = fontWeight + ' ' + S.fontSize + 'px "' + fontName + '"';
+    ctx2d.textBaseline = 'middle';
+    ctx2d.textAlign = 'center';
+    ctx2d.fillStyle = S.textColor;
+    ctx2d.fillText(S.text, w / 2, h / 2);
+
+    textGraphics.loadPixels();
+    var pixels = textGraphics.pixels;
+    var step = S.cubeSize;
+    var centerX = w / 2, centerY = h / 2;
+    var margin = step * 2;
+    var areaMultiplier = S.explodeArea / 100;
+    var maxX = (w / 2 - margin) * areaMultiplier;
+    var maxY = (h / 2 - margin) * areaMultiplier;
+
+    for (var y = 0; y < h; y += step) {
+      for (var x = 0; x < w; x += step) {
+        var idx = (y * w + x) * 4;
+        var r = pixels[idx], gc = pixels[idx+1], b = pixels[idx+2], a = pixels[idx+3];
+        if (a > 50) {
+          var angle = p.random(p.TWO_PI);
+          var gaussRnd = (p.random() + p.random() + p.random()) / 3;
+          var targetX = Math.cos(angle) * gaussRnd * maxX * 2;
+          var targetY = Math.sin(angle) * gaussRnd * maxY * 2;
+          var originX = x - centerX, originY = y - centerY;
+          cubes.push({
+            originX: originX, originY: originY,
+            targetX: targetX, targetY: targetY,
+            currentX: originX, currentY: originY,
+            size: step, color: [r, gc, b, a],
+            floatVelocityX: p.random(-0.5, 0.5),
+            floatVelocityY: p.random(-0.5, 0.5),
+            rotation: 0, rotationSpeed: p.random(-0.02, 0.02),
+          });
+        }
+      }
+    }
+    needsRebuild = false;
+  }
+
+  function renderScene(g, w, h) {
+    if (S.transparentBg) { g.clear(); } else { g.background(S.bgColor); }
+
+    if (needsRebuild || cubes.length === 0) buildCubes(w, h);
+
+    var targetProgress = isHovering ? 1 : 0;
+    var deltaTime = 1 / 60;
+    var wasFloating = isFloating;
+
+    if (animProgress < targetProgress) {
+      isFloating = false;
+      if (animProgress < 0.5) {
+        animProgress += S.transitionSpeed;
+        if (animProgress > 0.5) animProgress = 0.5;
+      } else {
+        animProgress += S.explodeSpeed;
+        if (animProgress > 1) animProgress = 1;
+      }
+      holdTimer = 0;
+      var explodeProgress = animProgress < 0.5 ? 0 : easingFn((animProgress - 0.5) * 2);
+      for (var i = 0; i < cubes.length; i++) {
+        var c = cubes[i];
+        c.currentX = c.originX + (c.targetX - c.originX) * explodeProgress;
+        c.currentY = c.originY + (c.targetY - c.originY) * explodeProgress;
+      }
+    } else if (animProgress > targetProgress) {
+      if (animProgress > 0.5 && holdTimer < S.holdDelay) {
+        holdTimer += deltaTime;
+        isFloating = true;
+        for (var i = 0; i < cubes.length; i++) {
+          var c = cubes[i];
+          c.currentX += c.floatVelocityX; c.currentY += c.floatVelocityY;
+          c.rotation += c.rotationSpeed;
+          c.floatVelocityX += p.random(-0.02, 0.02); c.floatVelocityY += p.random(-0.02, 0.02);
+          c.floatVelocityX *= 0.99; c.floatVelocityY *= 0.99;
+        }
+      } else {
+        isFloating = false;
+        if (animProgress > 0.5) {
+          animProgress -= S.explodeSpeed;
+          if (animProgress < 0.5) animProgress = 0.5;
+          var reverseProgress = easingFn((animProgress - 0.5) * 2);
+          if (wasFloating && !isFloating) {
+            for (var i = 0; i < cubes.length; i++) {
+              cubes[i].targetX = cubes[i].currentX; cubes[i].targetY = cubes[i].currentY;
+            }
+          }
+          for (var i = 0; i < cubes.length; i++) {
+            var c = cubes[i];
+            c.currentX = c.originX + (c.targetX - c.originX) * reverseProgress;
+            c.currentY = c.originY + (c.targetY - c.originY) * reverseProgress;
+            c.rotation *= 0.95;
+          }
+        } else {
+          animProgress -= S.transitionSpeed;
+          if (animProgress < 0) animProgress = 0;
+          for (var i = 0; i < cubes.length; i++) {
+            cubes[i].currentX = cubes[i].originX; cubes[i].currentY = cubes[i].originY; cubes[i].rotation = 0;
+          }
+        }
+      }
+    } else {
+      if (isHovering && animProgress >= 1) {
+        isFloating = true;
+        for (var i = 0; i < cubes.length; i++) {
+          var c = cubes[i];
+          c.currentX += c.floatVelocityX; c.currentY += c.floatVelocityY;
+          c.rotation += c.rotationSpeed;
+          c.floatVelocityX += p.random(-0.02, 0.02); c.floatVelocityY += p.random(-0.02, 0.02);
+          c.floatVelocityX *= 0.99; c.floatVelocityY *= 0.99;
+        }
+      }
+    }
+
+    var fontOpacity = animProgress < 0.5 ? 1 - (animProgress * 2) : 0;
+    var squaresVisible = animProgress > 0;
+    var squaresOpacity = animProgress < 0.5 ? animProgress * 2 : 1;
+
+    if (fontOpacity > 0 && textGraphics) {
+      g.push();
+      g.tint(255, fontOpacity * 255);
+      g.image(textGraphics, 0, 0);
+      g.pop();
+    }
+
+    if (squaresVisible) {
+      g.push();
+      g.translate(w / 2, h / 2);
+      g.noStroke();
+      g.rectMode(p.CENTER);
+      for (var i = 0; i < cubes.length; i++) {
+        var c = cubes[i];
+        g.fill(c.color[0], c.color[1], c.color[2], squaresOpacity * 255);
+        if (c.rotation !== 0) {
+          g.push(); g.translate(c.currentX, c.currentY); g.rotate(c.rotation); g.rect(0, 0, c.size, c.size); g.pop();
+        } else {
+          g.rect(c.currentX, c.currentY, c.size, c.size);
+        }
+      }
+      g.pop();
+    }
+  }
+});
+})();
+</script>
+</body>
+</html>`;
+}
 
 export default explodeWordSketch;

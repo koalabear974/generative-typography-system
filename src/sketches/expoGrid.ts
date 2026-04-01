@@ -226,7 +226,9 @@ const expoGridSketch: SketchConfig = {
       colorsPanel.setValue('Video Duration', { index: settings.videoDuration });
       colorsPanel.setValue('GIF FPS', { index: settings.gifFps });
 
-      setupPresetsPanel(container, 'expo-grid', settings, 400, 0);
+      setupPresetsPanel(container, 'expo-grid', settings, 400, 0, () =>
+        generateExpoGridHTML(settings, FONT_OPTIONS, FONT_WEIGHT_OPTIONS, EASING_OPTIONS, RATE_OPTIONS, SPACING_OPTIONS)
+      );
     };
 
     let displayScale = 1;
@@ -372,5 +374,146 @@ const expoGridSketch: SketchConfig = {
     };
   },
 };
+
+// Only fields actually read by the render loop
+const RENDER_SETTINGS_KEYS = [
+  'transparentBg', 'bgColor', 'text', 'mirror', 'rows', 'lineSpace',
+  'charSize', 'minColumns', 'maxColumns', 'flip', 'rateAmount',
+  'fillText', 'strokeColor', 'speed',
+] as const;
+
+// Maps CSS font-weight values to numeric Google Fonts weights
+const GF_WEIGHT: Record<string, string> = {
+  '100': '100', 'normal': '400', '500': '500', 'bold': '700',
+};
+// Maps font names to their Google Fonts family slug (only web-hosted fonts)
+const GF_FAMILY: Record<string, string> = {
+  'IBM Plex Mono': 'IBM+Plex+Mono',
+  'Roboto Mono': 'Roboto+Mono',
+};
+
+function generateExpoGridHTML(
+  settings: Record<string, unknown>,
+  fontOptions: string[],
+  fontWeightOptions: { label: string; value: string }[],
+  easingOptions: { label: string; fn: (t: number) => number }[],
+  rateOptions: { label: string; fn: (t: number) => number }[],
+  spacingOptions: { label: string; fn: (t: number) => number }[],
+): string {
+  // Inline only the three functions actually selected
+  const easingFn = easingOptions[settings.easingIndex as number].fn.toString();
+  const rateFn = rateOptions[settings.rateIndex as number].fn.toString();
+  const spacingFn = spacingOptions[settings.spacingIndex as number].fn.toString();
+
+  // Resolve font name and weight value from indices
+  const fontName = fontOptions[settings.fontIndex as number];
+  const fontWeightValue = fontWeightOptions[settings.fontWeightIndex as number].value;
+
+  // Build Google Fonts link only if the selected font is hosted there
+  const gfSlug = GF_FAMILY[fontName];
+  const gfWeight = GF_WEIGHT[fontWeightValue] ?? '400';
+  const fontLink = gfSlug
+    ? `<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=${gfSlug}:wght@${gfWeight}&display=swap" rel="stylesheet">`
+    : '';
+
+  // Strip fields unused in the render loop
+  const s: Record<string, unknown> = {};
+  for (const key of RENDER_SETTINGS_KEYS) {
+    s[key] = settings[key];
+  }
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:${settings.bgColor as string}}canvas{display:block}</style>
+${fontLink}
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/p5@2.1.1/lib/p5.min.js"></script>
+<script>
+(function () {
+var S = ${JSON.stringify(s)};
+var fontName = ${JSON.stringify(fontName)};
+var fontWeight = ${JSON.stringify(fontWeightValue)};
+var easingFn = ${easingFn};
+var rateFn = ${rateFn};
+var spacingFn = ${spacingFn};
+
+new p5(function (p) {
+  var time = 0;
+
+  p.setup = function () {
+    p.createCanvas(window.innerWidth, window.innerHeight);
+    p.noStroke();
+  };
+
+  p.draw = function () {
+    renderScene(p, p.width, p.height);
+    time += S.speed;
+  };
+
+  p.windowResized = function () {
+    p.resizeCanvas(window.innerWidth, window.innerHeight);
+  };
+
+  function renderScene(g, w, h) {
+    if (S.transparentBg) { g.clear(); } else { g.background(S.bgColor); }
+
+    var text = S.text, textLen = text.length;
+    if (textLen < 1) return;
+
+    var totalRows = S.mirror ? S.rows * 2 - 1 : S.rows;
+    var rowHeight = (h - (totalRows - 1) * S.lineSpace) / totalRows;
+    var fontSize = rowHeight * S.charSize * 0.8;
+    var ctx2d = g.drawingContext;
+    ctx2d.font = fontWeight + ' ' + fontSize + 'px "' + fontName + '"';
+
+    var maxCharWidth = 0;
+    for (var i = 0; i < textLen; i++) {
+      maxCharWidth = Math.max(maxCharWidth, ctx2d.measureText(text[i]).width);
+    }
+    var availableWidth = w - maxCharWidth;
+
+    for (var row = 0; row < totalRows; row++) {
+      var rowY = row * (rowHeight + S.lineSpace);
+      var rateRowIndex = (S.mirror && row >= S.rows) ? 2 * (S.rows - 1) - row : row;
+      var rowNorm = S.rows > 1 ? rateRowIndex / (S.rows - 1) : 0;
+      var phaseOffset = rateFn(S.flip ? 1 - rowNorm : rowNorm) * S.rateAmount * Math.PI * 2;
+      var sineVal = (Math.sin(time + phaseOffset) + 1) / 2;
+      var animCols = S.minColumns + easingFn(sineVal) * (S.maxColumns - S.minColumns);
+      var wholeCols = Math.floor(animCols);
+      var frac = animCols - wholeCols;
+
+      for (var col = 0; col <= wholeCols; col++) {
+        var t = animCols > 1 ? col / (animCols - 1) : 0;
+        var x = spacingFn(Math.min(t, 1)) * availableWidth;
+        if (col === wholeCols && frac < 1) {
+          x = (w + maxCharWidth) + (x - (w + maxCharWidth)) * frac;
+        }
+        g.push();
+        g.translate(x, rowY);
+        ctx2d.font = fontWeight + ' ' + fontSize + 'px "' + fontName + '"';
+        ctx2d.textBaseline = 'top';
+        if (S.fillText) {
+          ctx2d.fillStyle = S.strokeColor;
+          ctx2d.fillText(text[col % textLen], 0, 0);
+        } else {
+          ctx2d.strokeStyle = S.strokeColor;
+          ctx2d.lineWidth = 1;
+          ctx2d.strokeText(text[col % textLen], 0, 0);
+        }
+        g.pop();
+      }
+    }
+  }
+});
+})();
+</script>
+</body>
+</html>`;
+}
 
 export default expoGridSketch;

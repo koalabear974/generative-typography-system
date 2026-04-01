@@ -238,7 +238,9 @@ const expoCircleSketch: SketchConfig = {
       colorsPanel.setValue('Video Duration', { index: settings.videoDuration });
       colorsPanel.setValue('GIF FPS', { index: settings.gifFps });
 
-      setupPresetsPanel(container, 'expo-circle', settings, 600, 0);
+      setupPresetsPanel(container, 'expo-circle', settings, 600, 0, () =>
+        generateExpoCircleHTML(settings, FONT_OPTIONS, FONT_WEIGHT_OPTIONS, EASING_OPTIONS, RATE_OPTIONS, SPACING_OPTIONS)
+      );
     };
 
     let displayScale = 1;
@@ -372,5 +374,139 @@ const expoCircleSketch: SketchConfig = {
     };
   },
 };
+
+const EC_RENDER_KEYS = [
+  'transparentBg', 'bgColor', 'text', 'circles', 'minColumns', 'maxColumns',
+  'charSize', 'circleSpace', 'scale', 'rotation', 'alternate', 'randomOffset',
+  'animDelay', 'rateAmount', 'fillText', 'strokeColor', 'speed',
+] as const;
+
+const EC_GF_WEIGHT: Record<string, string> = { '100': '100', 'normal': '400', '500': '500', 'bold': '700' };
+const EC_GF_FAMILY: Record<string, string> = { 'IBM Plex Mono': 'IBM+Plex+Mono', 'Roboto Mono': 'Roboto+Mono' };
+
+function generateExpoCircleHTML(
+  settings: Record<string, unknown>,
+  fontOptions: string[],
+  fontWeightOptions: { label: string; value: string }[],
+  easingOptions: { label: string; fn: (t: number) => number }[],
+  rateOptions: { label: string; fn: (t: number) => number }[],
+  spacingOptions: { label: string; fn: (t: number) => number }[],
+): string {
+  const easingFn = easingOptions[settings.easingIndex as number].fn.toString();
+  const rateFn = rateOptions[settings.rateIndex as number].fn.toString();
+  const spacingFn = spacingOptions[settings.spacingIndex as number].fn.toString();
+  const fontName = fontOptions[settings.fontIndex as number];
+  const fontWeightValue = fontWeightOptions[settings.fontWeightIndex as number].value;
+
+  const gfSlug = EC_GF_FAMILY[fontName];
+  const gfWeight = EC_GF_WEIGHT[fontWeightValue] ?? '400';
+  const fontLink = gfSlug
+    ? `<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=${gfSlug}:wght@${gfWeight}&display=swap" rel="stylesheet">`
+    : '';
+
+  const s: Record<string, unknown> = {};
+  for (const key of EC_RENDER_KEYS) { s[key] = settings[key]; }
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:${settings.bgColor as string}}canvas{display:block}</style>
+${fontLink}
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/p5@2.1.1/lib/p5.min.js"></script>
+<script>
+(function () {
+var S = ${JSON.stringify(s)};
+var fontName = ${JSON.stringify(fontName)};
+var fontWeight = ${JSON.stringify(fontWeightValue)};
+var easingFn = ${easingFn};
+var rateFn = ${rateFn};
+var spacingFn = ${spacingFn};
+
+function seededRandom(seed) {
+  var x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+new p5(function (p) {
+  var time = 0;
+  var rotationAngle = 0;
+
+  p.setup = function () {
+    p.createCanvas(window.innerWidth, window.innerHeight);
+    p.noStroke();
+  };
+
+  p.draw = function () {
+    renderScene(p, p.width, p.height);
+    time += S.speed;
+    rotationAngle += S.rotation;
+  };
+
+  p.windowResized = function () {
+    p.resizeCanvas(window.innerWidth, window.innerHeight);
+  };
+
+  function renderScene(g, w, h) {
+    if (S.transparentBg) { g.clear(); } else { g.background(S.bgColor); }
+
+    var text = S.text, textLen = text.length;
+    if (textLen < 1) return;
+
+    var centerX = w / 2, centerY = h / 2;
+    var maxRadius = Math.min(w, h) / 2 * S.scale;
+    var totalCircleSpace = (S.circles - 1) * S.circleSpace;
+    var ringThickness = (maxRadius - totalCircleSpace) / S.circles;
+    var fontSize = ringThickness * S.charSize * 0.7;
+
+    for (var circleIdx = S.circles - 1; circleIdx >= 0; circleIdx--) {
+      var radius = (circleIdx + 1) * ringThickness + circleIdx * S.circleSpace;
+      var circleNorm = S.circles > 1 ? circleIdx / (S.circles - 1) : 0;
+      var rawRate = rateFn(circleNorm);
+      var rotDir = (S.alternate && circleIdx % 2 === 1) ? -1 : 1;
+      var circleRandomOffset = seededRandom(circleIdx) * Math.PI * 2 * S.randomOffset;
+      var circleAnimDelay = circleIdx * S.animDelay;
+      var rateMultiplier = 1 - (1 - rawRate) * S.rateAmount;
+      var circleTime = time * rateMultiplier - circleAnimDelay;
+      var sineVal = (Math.sin(circleTime) + 1) / 2;
+      var animCols = S.minColumns + easingFn(sineVal) * (S.maxColumns - S.minColumns);
+      var displayCols = Math.floor(animCols);
+      var spacingCols = animCols + 1;
+
+      for (var col = 0; col <= displayCols; col++) {
+        var t = spacingCols > 1 ? col / (spacingCols - 1) : 0;
+        var angle = spacingFn(Math.min(t, 1)) * Math.PI * 2 - Math.PI / 2 + rotationAngle * rotDir + circleRandomOffset;
+        var x = centerX + Math.cos(angle) * radius;
+        var y = centerY + Math.sin(angle) * radius;
+
+        g.push();
+        g.translate(x, y);
+        g.rotate(angle + Math.PI / 2);
+        var ctx2d = g.drawingContext;
+        ctx2d.font = fontWeight + ' ' + fontSize + 'px "' + fontName + '"';
+        ctx2d.textBaseline = 'middle';
+        ctx2d.textAlign = 'center';
+        if (S.fillText) {
+          ctx2d.fillStyle = S.strokeColor;
+          ctx2d.fillText(text[col % textLen], 0, 0);
+        } else {
+          ctx2d.strokeStyle = S.strokeColor;
+          ctx2d.lineWidth = 1;
+          ctx2d.strokeText(text[col % textLen], 0, 0);
+        }
+        g.pop();
+      }
+    }
+  }
+});
+})();
+</script>
+</body>
+</html>`;
+}
 
 export default expoCircleSketch;

@@ -61,6 +61,7 @@ export const setupPresetsPanel = (
   settings: Record<string, unknown>,
   x: number = 0,
   y: number = 0,
+  onExportHTML?: () => string,
 ): void => {
   let presets: Record<string, Record<string, unknown>> = {};
   let selectedName = '';
@@ -116,9 +117,25 @@ export const setupPresetsPanel = (
         console.warn('Failed to save preset:', e);
         showToast(`Failed to save "${name}"`, 'error');
       }
-    })
-    .setCollapsible(true)
-    .collapse();
+    });
+
+  if (onExportHTML) {
+    panel.addButton('Export HTML', () => {
+      const html = onExportHTML();
+      const blob = new Blob([html], { type: 'text/html' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${sketchId}.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('HTML exported!');
+    });
+  }
+
+  panel.setCollapsible(true).collapse();
 
   // Access the select element directly from QuickSettings internals
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

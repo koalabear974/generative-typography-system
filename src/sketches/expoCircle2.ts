@@ -222,7 +222,9 @@ const expoCircle2Sketch: SketchConfig = {
       colorsPanel.setValue('Video Duration', { index: settings.videoDuration });
       colorsPanel.setValue('GIF FPS', { index: settings.gifFps });
 
-      setupPresetsPanel(container, 'expo-circle-2', settings, 600, 0);
+      setupPresetsPanel(container, 'expo-circle-2', settings, 600, 0, () =>
+        generateExpoCircle2HTML(settings, FONT_OPTIONS, FONT_WEIGHT_OPTIONS, EASING_OPTIONS)
+      );
     };
 
     let displayScale = 1;
@@ -413,5 +415,172 @@ const expoCircle2Sketch: SketchConfig = {
     };
   },
 };
+
+const EC2_RENDER_KEYS = [
+  'transparentBg', 'bgColor', 'text', 'circles', 'innerRadius', 'charSize',
+  'circleSpace', 'scale', 'rotation', 'alternate', 'randomOffset', 'randomDelay',
+  'animSpeed', 'sequenceCustom', 'sequenceReverseRepeat', 'maxWords', 'fillText', 'strokeColor',
+] as const;
+
+const EC2_GF_WEIGHT: Record<string, string> = { '100': '100', 'normal': '400', '500': '500', 'bold': '700' };
+const EC2_GF_FAMILY: Record<string, string> = { 'IBM Plex Mono': 'IBM+Plex+Mono', 'Roboto Mono': 'Roboto+Mono' };
+
+function generateExpoCircle2HTML(
+  settings: Record<string, unknown>,
+  fontOptions: string[],
+  fontWeightOptions: { label: string; value: string }[],
+  easingOptions: { label: string; fn: (t: number) => number }[],
+): string {
+  const easingFn = easingOptions[settings.easingIndex as number].fn.toString();
+  const fontName = fontOptions[settings.fontIndex as number];
+  const fontWeightValue = fontWeightOptions[settings.fontWeightIndex as number].value;
+
+  const gfSlug = EC2_GF_FAMILY[fontName];
+  const gfWeight = EC2_GF_WEIGHT[fontWeightValue] ?? '400';
+  const fontLink = gfSlug
+    ? `<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=${gfSlug}:wght@${gfWeight}&display=swap" rel="stylesheet">`
+    : '';
+
+  const s: Record<string, unknown> = {};
+  for (const key of EC2_RENDER_KEYS) { s[key] = settings[key]; }
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:${settings.bgColor as string}}canvas{display:block}</style>
+${fontLink}
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/p5@2.1.1/lib/p5.min.js"></script>
+<script>
+(function () {
+var S = ${JSON.stringify(s)};
+var fontName = ${JSON.stringify(fontName)};
+var fontWeight = ${JSON.stringify(fontWeightValue)};
+var easingFn = ${easingFn};
+
+function seededRandom(seed) {
+  var x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+function parseCustomSequence(str) {
+  return str.split('-').map(function(s) { return Math.max(1, parseInt(s.trim()) || 1); });
+}
+
+function getWordCount(circleIdx) {
+  var base = parseCustomSequence(S.sequenceCustom);
+  var seqLen = base.length;
+  var rep = Math.floor(circleIdx / seqLen);
+  var pos = circleIdx % seqLen;
+  var idx = (S.sequenceReverseRepeat && rep % 2 === 1) ? (seqLen - 1 - pos) : pos;
+  return Math.min(Math.max(1, base[idx]), S.maxWords);
+}
+
+new p5(function (p) {
+  var time = 0;
+  var rotationAngle = 0;
+
+  p.setup = function () {
+    p.createCanvas(window.innerWidth, window.innerHeight);
+    p.noStroke();
+  };
+
+  p.draw = function () {
+    renderScene(p, p.width, p.height);
+    rotationAngle += S.rotation;
+    time += S.animSpeed;
+  };
+
+  p.windowResized = function () {
+    p.resizeCanvas(window.innerWidth, window.innerHeight);
+  };
+
+  function renderScene(g, w, h) {
+    if (S.transparentBg) { g.clear(); } else { g.background(S.bgColor); }
+
+    var text = S.text, textLen = text.length;
+    if (textLen < 1) return;
+
+    var centerX = w / 2, centerY = h / 2;
+    var maxRadius = Math.min(w, h) / 2 * S.scale;
+    var minRadius = maxRadius * S.innerRadius;
+    var totalCircleSpace = (S.circles - 1) * S.circleSpace;
+    var ringThickness = (maxRadius - minRadius - totalCircleSpace) / S.circles;
+    var fontSize = ringThickness * S.charSize * 0.7;
+
+    for (var circleIdx = S.circles - 1; circleIdx >= 0; circleIdx--) {
+      var radius = minRadius + (circleIdx + 1) * ringThickness + circleIdx * S.circleSpace;
+      var rotDir = (S.alternate && circleIdx % 2 === 1) ? -1 : 1;
+      var randomAngleOffset = S.randomOffset * seededRandom(circleIdx + 42) * Math.PI * 2;
+      var randomTimeDelay = S.randomDelay * seededRandom(circleIdx + 137) * Math.PI * 2;
+      var wordCount = getWordCount(circleIdx);
+
+      var ctx2d = g.drawingContext;
+      ctx2d.font = fontWeight + ' ' + fontSize + 'px "' + fontName + '"';
+
+      var singleWordAngularWidth = 0;
+      var charAngularWidths = [];
+      for (var i = 0; i < textLen; i++) {
+        var aw = ctx2d.measureText(text[i]).width / radius;
+        charAngularWidths.push(aw);
+        singleWordAngularWidth += aw;
+      }
+
+      var spaceAngularWidth = ctx2d.measureText(' ').width / radius;
+      var totalAngularWidth = singleWordAngularWidth * wordCount + spaceAngularWidth * (wordCount - 1);
+
+      var sineVal = (Math.sin(time + randomTimeDelay) + 1) / 2;
+      var easedVal = easingFn(sineVal);
+      var fullCircle = Math.PI * 2;
+      var targetAngle = totalAngularWidth + easedVal * (fullCircle - totalAngularWidth);
+      var totalChars = textLen * wordCount + (wordCount - 1);
+      var extraSpacing = (targetAngle - totalAngularWidth) / totalChars;
+      var startAngle = -Math.PI / 2 + rotationAngle * rotDir - targetAngle / 2 + randomAngleOffset;
+
+      var allChars = [];
+      for (var wordIdx = 0; wordIdx < wordCount; wordIdx++) {
+        for (var charIdx = 0; charIdx < textLen; charIdx++) {
+          allChars.push({ char: text[charIdx], aw: charAngularWidths[charIdx] });
+        }
+        if (wordIdx < wordCount - 1) allChars.push({ char: ' ', aw: spaceAngularWidth });
+      }
+
+      var currentAngle = startAngle;
+      for (var j = 0; j < allChars.length; j++) {
+        var entry = allChars[j];
+        if (entry.char !== ' ') {
+          var x = centerX + Math.cos(currentAngle) * radius;
+          var y = centerY + Math.sin(currentAngle) * radius;
+          g.push();
+          g.translate(x, y);
+          g.rotate(currentAngle + Math.PI / 2);
+          ctx2d.font = fontWeight + ' ' + fontSize + 'px "' + fontName + '"';
+          ctx2d.textBaseline = 'middle';
+          ctx2d.textAlign = 'center';
+          if (S.fillText) {
+            ctx2d.fillStyle = S.strokeColor;
+            ctx2d.fillText(entry.char, 0, 0);
+          } else {
+            ctx2d.strokeStyle = S.strokeColor;
+            ctx2d.lineWidth = 1;
+            ctx2d.strokeText(entry.char, 0, 0);
+          }
+          g.pop();
+        }
+        currentAngle += entry.aw;
+        if (j < allChars.length - 1) currentAngle += extraSpacing;
+      }
+    }
+  }
+});
+})();
+</script>
+</body>
+</html>`;
+}
 
 export default expoCircle2Sketch;

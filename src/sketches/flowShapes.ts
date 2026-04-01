@@ -140,7 +140,9 @@ const flowShapesSketch: SketchConfig = {
       colorsPanel.setValue('Video Duration', { index: settings.videoDuration });
       colorsPanel.setValue('GIF FPS', { index: settings.gifFps });
 
-      setupPresetsPanel(container, 'flow-shapes', settings, 400, 0);
+      setupPresetsPanel(container, 'flow-shapes', settings, 400, 0, () =>
+        generateFlowShapesHTML(settings)
+      );
     };
 
 
@@ -922,5 +924,568 @@ const flowShapesSketch: SketchConfig = {
     };
   },
 };
+
+const FS_RENDER_KEYS = [
+  'transparentBg', 'bgColor', 'strokeColor', 'text', 'rows', 'speed', 'scale',
+  'charSize', 'lineSpace', 'linePadding', 'strokeWeight', 'tracking', 'mirror',
+  'mirrorSpeed', 'letterGrowth', 'flipGrowth', 'flowDirection',
+] as const;
+
+function generateFlowShapesHTML(settings: Record<string, unknown>): string {
+  const flowDirection = settings.flowDirection as number;
+  const s: Record<string, unknown> = {};
+  for (const key of FS_RENDER_KEYS) { s[key] = settings[key]; }
+
+  const renderFns: Record<number, string> = {
+    0: `
+  function renderScene(g, w, h) {
+    var rows=S.rows,text=S.text,speedBlock=S.speed,charSize=S.charSize,lineSpace=S.lineSpace,linePadding=S.linePadding,tracking=S.tracking,mirror=S.mirror,mirrorSpeed=S.mirrorSpeed,letterGrowth=S.letterGrowth,flipGrowth=S.flipGrowth;
+    var textLen=text.length, SA=S.strokeWeight/2;
+    var step=(rows*rows+rows)/2;
+    var baseYBlock=mirror?(h-rows*lineSpace*2)/(step*2):(h-(rows-1)*lineSpace)/step;
+    var uniformBaseY=mirror?(h-rows*lineSpace*2)/(rows*2):(h-(rows-1)*lineSpace)/rows;
+    var firstHalfFromTop=!flipGrowth;
+    var currentY=firstHalfFromTop?0:(mirror?h/2:h);
+    for(var j=0;j<rows;j++){
+      var charsInRow=(j+1)*textLen;
+      var baseTypeX=w/(charsInRow+(charsInRow-1)*tracking);
+      var track=baseTypeX*tracking;
+      var baseTypeY=letterGrowth?baseYBlock*(rows-j):uniformBaseY;
+      var typeX=baseTypeX*charSize,typeY=baseTypeY*charSize;
+      var totalWidth=w+track;
+      var scrollOffset=(mover*speedBlock*(rows-j))%totalWidth;
+      if(!firstHalfFromTop)currentY-=baseTypeY+lineSpace+linePadding;
+      for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+        var baseX=k*baseTypeX+k*track+textLen*baseTypeX*i+textLen*track*i;
+        g.push();g.translate(baseX-scrollOffset,currentY);drawChar(g,text[k],typeX,typeY,SA);g.pop();
+        if(speedBlock>0){g.push();g.translate(baseX-scrollOffset+totalWidth,currentY);drawChar(g,text[k],typeX,typeY,SA);g.pop();}
+      }
+      if(firstHalfFromTop)currentY+=baseTypeY+lineSpace+linePadding;
+    }
+    if(mirror){
+      var mirrorFromBottom=!flipGrowth;
+      currentY=mirrorFromBottom?h:h/2;
+      for(var j=0;j<rows;j++){
+        var charsInRow=(j+1)*textLen;
+        var baseTypeX=w/(charsInRow+(charsInRow-1)*tracking);
+        var track=baseTypeX*tracking;
+        var baseTypeY=letterGrowth?baseYBlock*(rows-j):uniformBaseY;
+        var typeX=baseTypeX*charSize,typeY=baseTypeY*charSize;
+        var totalWidth=w+track;
+        var scrollOffset=(mover*speedBlock*(rows-j))%totalWidth;
+        if(mirrorFromBottom)currentY-=baseTypeY+lineSpace+linePadding;
+        for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+          var baseX=k*baseTypeX+k*track+textLen*baseTypeX*i+textLen*track*i;
+          var offsetX=mirrorSpeed?scrollOffset:-scrollOffset;
+          var wrapOffset=mirrorSpeed?-totalWidth:totalWidth;
+          g.push();g.translate(baseX+offsetX,currentY);drawChar(g,text[k],typeX,typeY,SA);g.pop();
+          if(speedBlock>0){g.push();g.translate(baseX+offsetX+wrapOffset,currentY);drawChar(g,text[k],typeX,typeY,SA);g.pop();}
+        }
+        if(!mirrorFromBottom)currentY+=baseTypeY+lineSpace+linePadding;
+      }
+    }
+  }`,
+    1: `
+  function renderScene(g, w, h) {
+    var rows=S.rows,text=S.text,speedBlock=S.speed,charSize=S.charSize,lineSpace=S.lineSpace,linePadding=S.linePadding,tracking=S.tracking,mirror=S.mirror,mirrorSpeed=S.mirrorSpeed,letterGrowth=S.letterGrowth,flipGrowth=S.flipGrowth;
+    var textLen=text.length, SA=S.strokeWeight/2;
+    var step=(rows*rows+rows)/2;
+    var baseXBlock=mirror?(w-rows*lineSpace*2)/(step*2):(w-(rows-1)*lineSpace)/step;
+    var uniformBaseX=mirror?(w-rows*lineSpace*2)/(rows*2):(w-(rows-1)*lineSpace)/rows;
+    var firstHalfFromLeft=!flipGrowth;
+    var currentX=firstHalfFromLeft?0:(mirror?w/2:w);
+    for(var j=0;j<rows;j++){
+      var charsInCol=(j+1)*textLen;
+      var baseTypeY=h/(charsInCol+(charsInCol-1)*tracking);
+      var track=baseTypeY*tracking;
+      var baseTypeX=letterGrowth?baseXBlock*(rows-j):uniformBaseX;
+      var typeX=baseTypeX*charSize,typeY=baseTypeY*charSize;
+      var totalHeight=h+track;
+      var scrollOffset=(mover*speedBlock*(rows-j))%totalHeight;
+      if(!firstHalfFromLeft)currentX-=baseTypeX+lineSpace+linePadding;
+      for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+        var baseY=k*baseTypeY+k*track+textLen*baseTypeY*i+textLen*track*i;
+        g.push();g.translate(currentX,baseY-scrollOffset);drawChar(g,text[k],typeX,typeY,SA);g.pop();
+        if(speedBlock>0){g.push();g.translate(currentX,baseY-scrollOffset+totalHeight);drawChar(g,text[k],typeX,typeY,SA);g.pop();}
+      }
+      if(firstHalfFromLeft)currentX+=baseTypeX+lineSpace+linePadding;
+    }
+    if(mirror){
+      var mirrorFromRight=!flipGrowth;
+      currentX=mirrorFromRight?w:w/2;
+      for(var j=0;j<rows;j++){
+        var charsInCol=(j+1)*textLen;
+        var baseTypeY=h/(charsInCol+(charsInCol-1)*tracking);
+        var track=baseTypeY*tracking;
+        var baseTypeX=letterGrowth?baseXBlock*(rows-j):uniformBaseX;
+        var typeX=baseTypeX*charSize,typeY=baseTypeY*charSize;
+        var totalHeight=h+track;
+        var scrollOffset=(mover*speedBlock*(rows-j))%totalHeight;
+        if(mirrorFromRight)currentX-=baseTypeX+lineSpace+linePadding;
+        for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+          var baseY=k*baseTypeY+k*track+textLen*baseTypeY*i+textLen*track*i;
+          var offsetY=mirrorSpeed?scrollOffset:-scrollOffset;
+          var wrapOffset=mirrorSpeed?-totalHeight:totalHeight;
+          g.push();g.translate(currentX,baseY+offsetY);drawChar(g,text[k],typeX,typeY,SA);g.pop();
+          if(speedBlock>0){g.push();g.translate(currentX,baseY+offsetY+wrapOffset);drawChar(g,text[k],typeX,typeY,SA);g.pop();}
+        }
+        if(!mirrorFromRight)currentX+=baseTypeX+lineSpace+linePadding;
+      }
+    }
+  }`,
+    2: `
+  function renderCircleFlow(g, centers, maxRadius) {
+    var rows=S.rows,text=S.text,speedBlock=S.speed,charSize=S.charSize,lineSpace=S.lineSpace,linePadding=S.linePadding,tracking=S.tracking,mirror=S.mirror,letterGrowth=S.letterGrowth;
+    var textLen=text.length, SA=S.strokeWeight/2, centerPadding=linePadding;
+    var step=(rows*rows+rows)/2;
+    var baseRadiusBlock=(maxRadius-(rows-1)*lineSpace-centerPadding)/step;
+    var uniformBaseHeight=(maxRadius-(rows-1)*lineSpace-centerPadding)/rows;
+    for(var ci=0;ci<centers.length;ci++){
+      var center=centers[ci];
+      if(mirror){
+        var outerRadius=maxRadius;
+        for(var j=0;j<rows;j++){
+          var charsInRing=(j+1)*textLen;
+          var baseCharHeight=letterGrowth?baseRadiusBlock*(rows-j):uniformBaseHeight;
+          var ringRadius=outerRadius-baseCharHeight/2;
+          var circumference=2*Math.PI*ringRadius;
+          var baseCharWidth=circumference/(charsInRing+(charsInRing-1)*tracking);
+          var charWidth=baseCharWidth*charSize, charHeight=baseCharHeight*charSize;
+          var angleStep=(2*Math.PI)/(charsInRing+(charsInRing-1)*tracking);
+          var scrollAngle=(mover*speedBlock*(rows-j)*0.01)%(2*Math.PI);
+          for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+            var charIndex=i*textLen+k;
+            var angle=charIndex*angleStep*(1+tracking)+scrollAngle;
+            var x=center.x+Math.cos(angle-Math.PI/2)*ringRadius;
+            var y=center.y+Math.sin(angle-Math.PI/2)*ringRadius;
+            g.push();g.translate(x,y);g.rotate(angle);g.translate(-charWidth/2,-charHeight/2);
+            drawChar(g,text[k],charWidth,charHeight,SA);g.pop();
+          }
+          outerRadius-=baseCharHeight+lineSpace;
+        }
+      } else {
+        var currentRadius=centerPadding;
+        for(var j=0;j<rows;j++){
+          var charsInRing=(j+1)*textLen;
+          var ringRadius=currentRadius+baseRadiusBlock*(j+1);
+          var circumference=2*Math.PI*ringRadius;
+          var baseCharWidth=circumference/(charsInRing+(charsInRing-1)*tracking);
+          var baseCharHeight=letterGrowth?baseRadiusBlock*(rows-j):uniformBaseHeight;
+          var charWidth=baseCharWidth*charSize, charHeight=baseCharHeight*charSize;
+          var angleStep=(2*Math.PI)/(charsInRing+(charsInRing-1)*tracking);
+          var scrollAngle=(mover*speedBlock*(rows-j)*0.01)%(2*Math.PI);
+          for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+            var charIndex=i*textLen+k;
+            var angle=charIndex*angleStep*(1+tracking)-scrollAngle;
+            var x=center.x+Math.cos(angle-Math.PI/2)*ringRadius;
+            var y=center.y+Math.sin(angle-Math.PI/2)*ringRadius;
+            g.push();g.translate(x,y);g.rotate(angle);g.translate(-charWidth/2,-charHeight/2);
+            drawChar(g,text[k],charWidth,charHeight,SA);g.pop();
+          }
+          currentRadius+=baseCharHeight+lineSpace;
+        }
+      }
+    }
+  }
+  function renderScene(g, w, h) { renderCircleFlow(g,[{x:w/2,y:h/2}],Math.min(w,h)/2); }`,
+    3: `
+  function renderCircleFlow(g, centers, maxRadius) {
+    var rows=S.rows,text=S.text,speedBlock=S.speed,charSize=S.charSize,lineSpace=S.lineSpace,linePadding=S.linePadding,tracking=S.tracking,mirror=S.mirror,letterGrowth=S.letterGrowth;
+    var textLen=text.length, SA=S.strokeWeight/2, centerPadding=linePadding;
+    var step=(rows*rows+rows)/2;
+    var baseRadiusBlock=(maxRadius-(rows-1)*lineSpace-centerPadding)/step;
+    var uniformBaseHeight=(maxRadius-(rows-1)*lineSpace-centerPadding)/rows;
+    for(var ci=0;ci<centers.length;ci++){
+      var center=centers[ci];
+      if(mirror){
+        var outerRadius=maxRadius;
+        for(var j=0;j<rows;j++){
+          var charsInRing=(j+1)*textLen;
+          var baseCharHeight=letterGrowth?baseRadiusBlock*(rows-j):uniformBaseHeight;
+          var ringRadius=outerRadius-baseCharHeight/2;
+          var circumference=2*Math.PI*ringRadius;
+          var baseCharWidth=circumference/(charsInRing+(charsInRing-1)*tracking);
+          var charWidth=baseCharWidth*charSize, charHeight=baseCharHeight*charSize;
+          var angleStep=(2*Math.PI)/(charsInRing+(charsInRing-1)*tracking);
+          var scrollAngle=(mover*speedBlock*(rows-j)*0.01)%(2*Math.PI);
+          for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+            var charIndex=i*textLen+k;
+            var angle=charIndex*angleStep*(1+tracking)+scrollAngle;
+            var x=center.x+Math.cos(angle-Math.PI/2)*ringRadius;
+            var y=center.y+Math.sin(angle-Math.PI/2)*ringRadius;
+            g.push();g.translate(x,y);g.rotate(angle);g.translate(-charWidth/2,-charHeight/2);
+            drawChar(g,text[k],charWidth,charHeight,SA);g.pop();
+          }
+          outerRadius-=baseCharHeight+lineSpace;
+        }
+      } else {
+        var currentRadius=centerPadding;
+        for(var j=0;j<rows;j++){
+          var charsInRing=(j+1)*textLen;
+          var ringRadius=currentRadius+baseRadiusBlock*(j+1);
+          var circumference=2*Math.PI*ringRadius;
+          var baseCharWidth=circumference/(charsInRing+(charsInRing-1)*tracking);
+          var baseCharHeight=letterGrowth?baseRadiusBlock*(rows-j):uniformBaseHeight;
+          var charWidth=baseCharWidth*charSize, charHeight=baseCharHeight*charSize;
+          var angleStep=(2*Math.PI)/(charsInRing+(charsInRing-1)*tracking);
+          var scrollAngle=(mover*speedBlock*(rows-j)*0.01)%(2*Math.PI);
+          for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+            var charIndex=i*textLen+k;
+            var angle=charIndex*angleStep*(1+tracking)-scrollAngle;
+            var x=center.x+Math.cos(angle-Math.PI/2)*ringRadius;
+            var y=center.y+Math.sin(angle-Math.PI/2)*ringRadius;
+            g.push();g.translate(x,y);g.rotate(angle);g.translate(-charWidth/2,-charHeight/2);
+            drawChar(g,text[k],charWidth,charHeight,SA);g.pop();
+          }
+          currentRadius+=baseCharHeight+lineSpace;
+        }
+      }
+    }
+  }
+  function renderScene(g, w, h) {
+    var centers=[{x:w,y:0},{x:0,y:h}];
+    for(var ci=0;ci<centers.length;ci++){
+      var c=centers[ci];
+      g.push();g.translate(c.x,c.y);g.scale(S.scale);g.translate(-c.x,-c.y);
+      renderCircleFlow(g,[c],Math.max(w,h)/2);g.pop();
+    }
+  }`,
+    4: `
+  function renderCircleFlow(g, centers, maxRadius) {
+    var rows=S.rows,text=S.text,speedBlock=S.speed,charSize=S.charSize,lineSpace=S.lineSpace,linePadding=S.linePadding,tracking=S.tracking,mirror=S.mirror,letterGrowth=S.letterGrowth;
+    var textLen=text.length, SA=S.strokeWeight/2, centerPadding=linePadding;
+    var step=(rows*rows+rows)/2;
+    var baseRadiusBlock=(maxRadius-(rows-1)*lineSpace-centerPadding)/step;
+    var uniformBaseHeight=(maxRadius-(rows-1)*lineSpace-centerPadding)/rows;
+    for(var ci=0;ci<centers.length;ci++){
+      var center=centers[ci];
+      if(mirror){
+        var outerRadius=maxRadius;
+        for(var j=0;j<rows;j++){
+          var charsInRing=(j+1)*textLen;
+          var baseCharHeight=letterGrowth?baseRadiusBlock*(rows-j):uniformBaseHeight;
+          var ringRadius=outerRadius-baseCharHeight/2;
+          var circumference=2*Math.PI*ringRadius;
+          var baseCharWidth=circumference/(charsInRing+(charsInRing-1)*tracking);
+          var charWidth=baseCharWidth*charSize, charHeight=baseCharHeight*charSize;
+          var angleStep=(2*Math.PI)/(charsInRing+(charsInRing-1)*tracking);
+          var scrollAngle=(mover*speedBlock*(rows-j)*0.01)%(2*Math.PI);
+          for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+            var charIndex=i*textLen+k;
+            var angle=charIndex*angleStep*(1+tracking)+scrollAngle;
+            var x=center.x+Math.cos(angle-Math.PI/2)*ringRadius;
+            var y=center.y+Math.sin(angle-Math.PI/2)*ringRadius;
+            g.push();g.translate(x,y);g.rotate(angle);g.translate(-charWidth/2,-charHeight/2);
+            drawChar(g,text[k],charWidth,charHeight,SA);g.pop();
+          }
+          outerRadius-=baseCharHeight+lineSpace;
+        }
+      } else {
+        var currentRadius=centerPadding;
+        for(var j=0;j<rows;j++){
+          var charsInRing=(j+1)*textLen;
+          var ringRadius=currentRadius+baseRadiusBlock*(j+1);
+          var circumference=2*Math.PI*ringRadius;
+          var baseCharWidth=circumference/(charsInRing+(charsInRing-1)*tracking);
+          var baseCharHeight=letterGrowth?baseRadiusBlock*(rows-j):uniformBaseHeight;
+          var charWidth=baseCharWidth*charSize, charHeight=baseCharHeight*charSize;
+          var angleStep=(2*Math.PI)/(charsInRing+(charsInRing-1)*tracking);
+          var scrollAngle=(mover*speedBlock*(rows-j)*0.01)%(2*Math.PI);
+          for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+            var charIndex=i*textLen+k;
+            var angle=charIndex*angleStep*(1+tracking)-scrollAngle;
+            var x=center.x+Math.cos(angle-Math.PI/2)*ringRadius;
+            var y=center.y+Math.sin(angle-Math.PI/2)*ringRadius;
+            g.push();g.translate(x,y);g.rotate(angle);g.translate(-charWidth/2,-charHeight/2);
+            drawChar(g,text[k],charWidth,charHeight,SA);g.pop();
+          }
+          currentRadius+=baseCharHeight+lineSpace;
+        }
+      }
+    }
+  }
+  function renderScene(g, w, h) {
+    var centers=[{x:0,y:0},{x:w,y:h}];
+    for(var ci=0;ci<centers.length;ci++){
+      var c=centers[ci];
+      g.push();g.translate(c.x,c.y);g.scale(S.scale);g.translate(-c.x,-c.y);
+      renderCircleFlow(g,[c],Math.max(w,h)/2);g.pop();
+    }
+  }`,
+    5: `
+  function renderScene(g, w, h) {
+    var rows=S.rows,text=S.text,speedBlock=S.speed,charSize=S.charSize,lineSpace=S.lineSpace,linePadding=S.linePadding,tracking=S.tracking,mirror=S.mirror,letterGrowth=S.letterGrowth,flipGrowth=S.flipGrowth;
+    var textLen=text.length, SA=S.strokeWeight/2;
+    var bottomY=flipGrowth?0:h;
+    var step=(rows*rows+rows)/2;
+    var heightStep=(h-lineSpace*(rows-1)-linePadding)/step;
+    var uniformHeightStep=(h-lineSpace*(rows-1)-linePadding)/rows;
+    var arcDir=flipGrowth?-1:1;
+    if(mirror){
+      var currentHeight=h-linePadding;
+      for(var j=0;j<rows;j++){
+        var charsInArc=(j+1)*textLen;
+        var baseCharHeight=letterGrowth?heightStep*(rows-j):uniformHeightStep;
+        var arcHeight=currentHeight-baseCharHeight/2;
+        var baseCharWidth=w/(charsInArc+(charsInArc-1)*tracking);
+        var charWidth=baseCharWidth*charSize, charHeight=baseCharHeight*charSize;
+        var scrollOffset=(mover*speedBlock*(rows-j))%(w+baseCharWidth);
+        for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+          var charIndex=i*textLen+k;
+          var t=(charIndex*(1+tracking)+0.5)/(charsInArc+(charsInArc-1)*tracking);
+          var arcT=(t*w+scrollOffset)/w;
+          var wrappedT=((arcT%1)+1)%1;
+          var x=wrappedT*w, normalizedT=2*wrappedT-1;
+          var ellipseY=Math.sqrt(Math.max(0,1-normalizedT*normalizedT));
+          var y=flipGrowth?bottomY+arcHeight*ellipseY:bottomY-arcHeight*ellipseY;
+          var tangentAngle=Math.atan2(arcDir*arcHeight*normalizedT/Math.sqrt(Math.max(0.001,1-normalizedT*normalizedT)),w/2);
+          g.push();g.translate(x,y);g.rotate(tangentAngle);g.translate(-charWidth/2,-charHeight/2);
+          drawChar(g,text[k],charWidth,charHeight,SA);g.pop();
+        }
+        currentHeight-=baseCharHeight+lineSpace;
+      }
+    } else {
+      var currentHeight=linePadding;
+      for(var j=0;j<rows;j++){
+        var charsInArc=(j+1)*textLen;
+        var baseCharHeight=letterGrowth?heightStep*(rows-j):uniformHeightStep;
+        currentHeight+=baseCharHeight;
+        var arcHeight=currentHeight-baseCharHeight/2;
+        var baseCharWidth=w/(charsInArc+(charsInArc-1)*tracking);
+        var charWidth=baseCharWidth*charSize, charHeight=baseCharHeight*charSize;
+        var scrollOffset=(mover*speedBlock*(rows-j))%(w+baseCharWidth);
+        for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+          var charIndex=i*textLen+k;
+          var t=(charIndex*(1+tracking)+0.5)/(charsInArc+(charsInArc-1)*tracking);
+          var arcT=(t*w-scrollOffset)/w;
+          var wrappedT=((arcT%1)+1)%1;
+          var x=wrappedT*w, normalizedT=2*wrappedT-1;
+          var ellipseY=Math.sqrt(Math.max(0,1-normalizedT*normalizedT));
+          var y=flipGrowth?bottomY+arcHeight*ellipseY:bottomY-arcHeight*ellipseY;
+          var tangentAngle=Math.atan2(arcDir*arcHeight*normalizedT/Math.sqrt(Math.max(0.001,1-normalizedT*normalizedT)),w/2);
+          g.push();g.translate(x,y);g.rotate(tangentAngle);g.translate(-charWidth/2,-charHeight/2);
+          drawChar(g,text[k],charWidth,charHeight,SA);g.pop();
+        }
+        currentHeight+=lineSpace;
+      }
+    }
+  }`,
+    6: `
+  function renderScene(g, w, h) {
+    var rows=S.rows,text=S.text,speedBlock=S.speed,charSize=S.charSize,lineSpace=S.lineSpace,linePadding=S.linePadding,tracking=S.tracking,mirror=S.mirror;
+    var textLen=text.length, SA=S.strokeWeight/2;
+    var circleHeight=(h*2)/3;
+    var baseCircleWidth=w/rows;
+    var circleWidth=baseCircleWidth+lineSpace*2;
+    var radiusX=circleWidth/2, radiusY=circleHeight/2;
+    var textRepeat=8, charsInCircle=textLen*textRepeat;
+    var circumference=2*Math.PI*Math.sqrt((radiusX*radiusX+radiusY*radiusY)/2);
+    var baseCharHeight=circumference/charsInCircle;
+    var charWidth=circleWidth*charSize*0.3, charHeight=baseCharHeight*charSize*2.5*0.3;
+    var angleStep=(2*Math.PI)/charsInCircle;
+    var circleSpacing=baseCircleWidth+linePadding;
+    var totalWidth=circleSpacing*rows;
+    var offsetX=(w-totalWidth)/2+circleSpacing/2;
+    for(var j=0;j<rows;j++){
+      var circleCenterX=offsetX+j*circleSpacing, circleCenterY=h/2;
+      var scrollAngle=(mover*speedBlock*0.01)%(2*Math.PI);
+      var direction=mirror?1:-1;
+      for(var i=0;i<charsInCircle;i++){
+        var baseAngle=i*angleStep+i*tracking*0.01-Math.PI/2;
+        var angle=baseAngle+direction*scrollAngle;
+        var x=circleCenterX+Math.cos(angle)*radiusX, y=circleCenterY+Math.sin(angle)*radiusY;
+        var tangentAngle=Math.atan2(Math.cos(angle)*radiusY,-Math.sin(angle)*radiusX);
+        g.push();g.translate(x,y);g.rotate(tangentAngle);g.translate(-charWidth/2,-charHeight/2);
+        drawChar(g,text[i%textLen],charWidth,charHeight,SA);g.pop();
+      }
+    }
+  }`,
+    7: `
+  function renderScene(g, w, h) {
+    var rows=S.rows,text=S.text,speedBlock=S.speed,charSize=S.charSize,lineSpace=S.lineSpace,linePadding=S.linePadding,tracking=S.tracking,mirrorSpeed=S.mirrorSpeed,letterGrowth=S.letterGrowth,flipGrowth=S.flipGrowth;
+    var textLen=text.length, SA=S.strokeWeight/2;
+    var halfW=w/2;
+    var step=(rows*rows+rows)/2;
+    var baseYBlock=(h-(rows-1)*lineSpace)/step;
+    var uniformBaseY=(h-(rows-1)*lineSpace)/rows;
+    var ctx2d=g.drawingContext;
+    g.push();ctx2d.save();ctx2d.beginPath();ctx2d.rect(flipGrowth?halfW:0,0,halfW,h);ctx2d.clip();
+    var firstHalfOffset=flipGrowth?halfW:0, currentY=0;
+    for(var j=0;j<rows;j++){
+      var charsInRow=(j+1)*textLen;
+      var baseTypeX=halfW/(charsInRow+(charsInRow-1)*tracking);
+      var track=baseTypeX*tracking;
+      var baseTypeY=letterGrowth?baseYBlock*(rows-j):uniformBaseY;
+      var typeX=baseTypeX*charSize, typeY=baseTypeY*charSize;
+      var totalWidth=halfW+track;
+      var scrollOffset=(mover*speedBlock*(rows-j))%totalWidth;
+      for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+        var baseX=k*baseTypeX+k*track+textLen*baseTypeX*i+textLen*track*i;
+        g.push();g.translate(firstHalfOffset+baseX-scrollOffset,currentY);drawChar(g,text[k],typeX,typeY,SA);g.pop();
+        if(speedBlock>0){g.push();g.translate(firstHalfOffset+baseX-scrollOffset+totalWidth,currentY);drawChar(g,text[k],typeX,typeY,SA);g.pop();}
+      }
+      currentY+=baseTypeY+lineSpace+linePadding;
+    }
+    ctx2d.restore();g.pop();
+    g.push();ctx2d.save();ctx2d.beginPath();ctx2d.rect(flipGrowth?0:halfW,0,halfW,h);ctx2d.clip();
+    var secondHalfOffset=flipGrowth?0:halfW; currentY=0;
+    for(var j=rows-1;j>=0;j--){
+      var charsInRow=(j+1)*textLen;
+      var baseTypeX=halfW/(charsInRow+(charsInRow-1)*tracking);
+      var track=baseTypeX*tracking;
+      var baseTypeY=letterGrowth?baseYBlock*(rows-j):uniformBaseY;
+      var typeX=baseTypeX*charSize, typeY=baseTypeY*charSize;
+      var totalWidth=halfW+track;
+      var scrollOffset=(mover*speedBlock*(rows-j))%totalWidth;
+      var offsetX=mirrorSpeed?scrollOffset:-scrollOffset;
+      var wrapOffset=mirrorSpeed?-totalWidth:totalWidth;
+      for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+        var baseX=k*baseTypeX+k*track+textLen*baseTypeX*i+textLen*track*i;
+        g.push();g.translate(secondHalfOffset+baseX+offsetX,currentY);drawChar(g,text[k],typeX,typeY,SA);g.pop();
+        if(speedBlock>0){g.push();g.translate(secondHalfOffset+baseX+offsetX+wrapOffset,currentY);drawChar(g,text[k],typeX,typeY,SA);g.pop();}
+      }
+      currentY+=baseTypeY+lineSpace+linePadding;
+    }
+    ctx2d.restore();g.pop();
+  }`,
+    8: `
+  function renderScene(g, w, h) {
+    var rows=S.rows,text=S.text,speedBlock=S.speed,charSize=S.charSize,lineSpace=S.lineSpace,linePadding=S.linePadding,tracking=S.tracking,mirrorSpeed=S.mirrorSpeed,letterGrowth=S.letterGrowth,flipGrowth=S.flipGrowth;
+    var textLen=text.length, SA=S.strokeWeight/2;
+    var halfH=h/2;
+    var step=(rows*rows+rows)/2;
+    var baseXBlock=(w-(rows-1)*lineSpace)/step;
+    var uniformBaseX=(w-(rows-1)*lineSpace)/rows;
+    var ctx2d=g.drawingContext;
+    g.push();ctx2d.save();ctx2d.beginPath();ctx2d.rect(0,flipGrowth?halfH:0,w,halfH);ctx2d.clip();
+    var firstHalfOffset=flipGrowth?halfH:0, currentX=0;
+    for(var j=0;j<rows;j++){
+      var charsInCol=(j+1)*textLen;
+      var baseTypeY=halfH/(charsInCol+(charsInCol-1)*tracking);
+      var track=baseTypeY*tracking;
+      var baseTypeX=letterGrowth?baseXBlock*(rows-j):uniformBaseX;
+      var typeX=baseTypeX*charSize, typeY=baseTypeY*charSize;
+      var totalHeight=halfH+track;
+      var scrollOffset=(mover*speedBlock*(rows-j))%totalHeight;
+      for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+        var baseY=k*baseTypeY+k*track+textLen*baseTypeY*i+textLen*track*i;
+        g.push();g.translate(currentX,firstHalfOffset+baseY-scrollOffset);drawChar(g,text[k],typeX,typeY,SA);g.pop();
+        if(speedBlock>0){g.push();g.translate(currentX,firstHalfOffset+baseY-scrollOffset+totalHeight);drawChar(g,text[k],typeX,typeY,SA);g.pop();}
+      }
+      currentX+=baseTypeX+lineSpace+linePadding;
+    }
+    ctx2d.restore();g.pop();
+    g.push();ctx2d.save();ctx2d.beginPath();ctx2d.rect(0,flipGrowth?0:halfH,w,halfH);ctx2d.clip();
+    var secondHalfOffset=flipGrowth?0:halfH; currentX=0;
+    for(var j=rows-1;j>=0;j--){
+      var charsInCol=(j+1)*textLen;
+      var baseTypeY=halfH/(charsInCol+(charsInCol-1)*tracking);
+      var track=baseTypeY*tracking;
+      var baseTypeX=letterGrowth?baseXBlock*(rows-j):uniformBaseX;
+      var typeX=baseTypeX*charSize, typeY=baseTypeY*charSize;
+      var totalHeight=halfH+track;
+      var scrollOffset=(mover*speedBlock*(rows-j))%totalHeight;
+      var offsetY=mirrorSpeed?scrollOffset:-scrollOffset;
+      var wrapOffset=mirrorSpeed?-totalHeight:totalHeight;
+      for(var i=0;i<j+1;i++)for(var k=0;k<textLen;k++){
+        var baseY=k*baseTypeY+k*track+textLen*baseTypeY*i+textLen*track*i;
+        g.push();g.translate(currentX,secondHalfOffset+baseY+offsetY);drawChar(g,text[k],typeX,typeY,SA);g.pop();
+        if(speedBlock>0){g.push();g.translate(currentX,secondHalfOffset+baseY+offsetY+wrapOffset);drawChar(g,text[k],typeX,typeY,SA);g.pop();}
+      }
+      currentX+=baseTypeX+lineSpace+linePadding;
+    }
+    ctx2d.restore();g.pop();
+  }`,
+  };
+
+  const selectedRender = renderFns[flowDirection] ?? renderFns[8];
+  const needsScaleWrap = flowDirection !== 3 && flowDirection !== 4;
+  const scaleWrapOpen = needsScaleWrap ? `p.push();p.translate(p.width/2,p.height/2);p.scale(S.scale);p.translate(-p.width/2,-p.height/2);` : '';
+  const scaleWrapClose = needsScaleWrap ? `p.pop();` : '';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>*{margin:0;padding:0;box-sizing:border-box}html,body{width:100%;height:100%;overflow:hidden;background:${settings.bgColor as string}}canvas{display:block}</style>
+</head>
+<body>
+<script src="https://cdn.jsdelivr.net/npm/p5@2.1.1/lib/p5.min.js"></script>
+<script>
+(function () {
+var S = ${JSON.stringify(s)};
+
+function drawChar(g, char, typeX, typeY, SA) {
+  switch(char.toUpperCase()) {
+    case 'A': g.line(0,typeY,typeX/2,0);g.line(typeX/2,0,typeX,typeY);g.line(typeX*0.2,typeY*0.6,typeX*0.8,typeY*0.6);break;
+    case 'B': g.line(0,0,0,typeY);g.line(0,0,typeX*0.6,0);g.arc(typeX*0.6,typeY*0.25,typeX*0.8,typeY*0.5,-Math.PI/2,Math.PI/2);g.line(0,typeY/2,typeX*0.6,typeY/2);g.arc(typeX*0.6,typeY*0.75,typeX*0.8,typeY*0.5,-Math.PI/2,Math.PI/2);g.line(0,typeY,typeX*0.6,typeY);break;
+    case 'C': g.arc(typeX/2,typeY/2,typeX,typeY,Math.PI/4,Math.PI*7/4);break;
+    case 'D': g.line(0,0,0,typeY);g.line(0,0,typeX*0.5,0);g.arc(typeX*0.5,typeY/2,typeX,typeY,-Math.PI/2,Math.PI/2);g.line(0,typeY,typeX*0.5,typeY);break;
+    case 'E': g.line(0,0,typeX,0);g.line(0,0,0,typeY);g.line(0,typeY,typeX,typeY);g.line(0,typeY/2,typeX*0.75,typeY/2);break;
+    case 'F': g.line(0,0,typeX,0);g.line(0,0,0,typeY);g.line(0,typeY/2,typeX*0.75,typeY/2);break;
+    case 'G': g.bezier(typeX,3*typeY/4,typeX,7*typeY/8,5*typeX/6,typeY,typeX/2,typeY);g.bezier(typeX/2,typeY,typeX/6,typeY,0,5*typeY/6,0,2*typeY/3);g.line(0,2*typeY/3,0,typeY/3);g.bezier(0,typeY/3,0,typeY/6,typeX/6,0,typeX/2,0);g.bezier(typeX/2,0,5*typeX/6,0,typeX,typeY/8,typeX,typeY/4);g.line(typeX,typeY,typeX,15*typeY/28);g.line(5*typeX/8,15*typeY/28,typeX,15*typeY/28);break;
+    case 'H': g.line(0,0,0,typeY);g.line(typeX,0,typeX,typeY);g.line(0,typeY/2,typeX,typeY/2);break;
+    case 'I': g.line(0,0,typeX,0);g.line(0,typeY,typeX,typeY);g.line(typeX/2,0,typeX/2,typeY);break;
+    case 'J': g.line(typeX/2,0,typeX,0);g.line(typeX,0,typeX,typeY*0.7);g.arc(typeX/2,typeY*0.7,typeX,typeY*0.6,0,Math.PI);break;
+    case 'K': g.line(0,0,0,typeY);g.line(0,typeY*0.5,typeX,0);g.line(0,typeY*0.5,typeX,typeY);break;
+    case 'L': g.line(0,0,0,typeY);g.line(0,typeY,typeX,typeY);break;
+    case 'M': g.line(0,typeY,0,0);g.line(0,0,typeX/2,typeY*0.6);g.line(typeX/2,typeY*0.6,typeX,0);g.line(typeX,0,typeX,typeY);break;
+    case 'N': g.line(0,typeY,0,0);g.line(0,0,typeX,typeY);g.line(typeX,typeY,typeX,0);break;
+    case 'O': g.ellipse(typeX/2,typeY/2,typeX,typeY);break;
+    case 'P': g.line(0,0,0,typeY);g.line(0,0,typeX*0.6,0);g.arc(typeX*0.6,typeY*0.25,typeX*0.8,typeY*0.5,-Math.PI/2,Math.PI/2);g.line(0,typeY/2,typeX*0.6,typeY/2);break;
+    case 'Q': g.ellipse(typeX/2,typeY/2,typeX,typeY);g.line(typeX*0.6,typeY*0.6,typeX,typeY);break;
+    case 'R': g.line(0,0,0,typeY);g.line(0,0,typeX*0.6,0);g.arc(typeX*0.6,typeY*0.25,typeX*0.8,typeY*0.5,-Math.PI/2,Math.PI/2);g.line(0,typeY/2,typeX*0.6,typeY/2);g.line(typeX*0.4,typeY/2,typeX,typeY);break;
+    case 'S': g.line(27*typeX/28,typeY/4,27*typeX/28,13*typeY/56);g.bezier(27*typeX/28,13*typeY/56,27*typeX/28,4*typeY/28,7*typeX/8,0,typeX/2,0);g.bezier(typeX/2,0,typeX/4,0,typeX/28,2*typeY/28,typeX/28,11*typeY/56);g.line(typeX/28,11*typeY/56,typeX/28,6*typeY/28);g.bezier(typeX/28,6*typeY/28,typeX/28,17*typeY/56,typeX/8,21*typeY/56,typeX/3,12*typeY/28);g.line(typeX/3,12*typeY/28,20*typeX/28,29*typeY/56);g.bezier(20*typeX/28,29*typeY/56,26*typeX/28,16*typeY/28,typeX,18*typeY/28,typeX,41*typeY/56);g.line(typeX,41*typeY/56,typeX,3*typeY/4);g.bezier(typeX,3*typeY/4,typeX,26*typeY/28,22*typeX/28,typeY,typeX/2,typeY);g.bezier(typeX/2,typeY,typeX/4,typeY,typeX/28,53*typeY/56,typeX/28,3*typeY/4);g.line(typeX/28,3*typeY/4,typeX/28,41*typeY/56);break;
+    case 'T': g.line(0,0,typeX,0);g.line(typeX/2,0,typeX/2,typeY);break;
+    case 'U': g.line(0,0,0,typeY*0.6);g.arc(typeX/2,typeY*0.6,typeX,typeY*0.8,0,Math.PI);g.line(typeX,0,typeX,typeY*0.6);break;
+    case 'V': g.line(0,0,typeX/2,typeY);g.line(typeX/2,typeY,typeX,0);break;
+    case 'W': g.line(0,0,typeX*0.25,typeY);g.line(typeX*0.25,typeY,typeX/2,typeY*0.4);g.line(typeX/2,typeY*0.4,typeX*0.75,typeY);g.line(typeX*0.75,typeY,typeX,0);break;
+    case 'X': g.line(0,0,typeX,typeY);g.line(typeX,0,0,typeY);break;
+    case 'Y': g.line(0,0,typeX/2,typeY/2);g.line(typeX,0,typeX/2,typeY/2);g.line(typeX/2,typeY/2,typeX/2,typeY);break;
+    case 'Z': g.line(0,0,typeX,0);g.line(typeX,0,0,typeY);g.line(0,typeY,typeX,typeY);break;
+    case '/': g.line(0,typeY,typeX,0);break;
+    case '\\\\': g.line(0,0,typeX,typeY);break;
+    case '-': g.line(0,typeY/2,typeX,typeY/2);break;
+    case '|': g.line(typeX/2,0,typeX/2,typeY);break;
+    case '.': g.line(typeX/2,typeY*0.9,typeX/2,typeY);break;
+    default: g.line(0,typeY,typeX,0);
+  }
+}
+
+new p5(function (p) {
+  var mover = 1;
+
+  p.setup = function () {
+    p.createCanvas(window.innerWidth, window.innerHeight);
+    p.noFill();
+    p.stroke(S.strokeColor);
+    p.strokeWeight(S.strokeWeight);
+    p.strokeCap(p.ROUND);
+    p.strokeJoin(p.ROUND);
+  };
+
+  p.draw = function () {
+    if (S.transparentBg) { p.clear(); } else { p.background(S.bgColor); }
+    p.noFill();
+    p.stroke(S.strokeColor);
+    p.strokeWeight(S.strokeWeight);
+    ${scaleWrapOpen}
+    renderScene(p, p.width, p.height);
+    ${scaleWrapClose}
+    mover++;
+  };
+
+  p.windowResized = function () {
+    p.resizeCanvas(window.innerWidth, window.innerHeight);
+  };
+
+${selectedRender}
+});
+})();
+</script>
+</body>
+</html>`;
+}
 
 export default flowShapesSketch;

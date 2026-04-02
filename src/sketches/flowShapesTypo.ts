@@ -969,8 +969,6 @@ function generateFlowShapesTypoHTML(
   for (const key of FST_RENDER_KEYS) { s[key] = settings[key]; }
 
   // Only include the render function(s) needed for the selected flow direction
-  const needsCircle = flowDirection === 2 || flowDirection === 3 || flowDirection === 4;
-
   const renderFns: Record<number, string> = {
     0: `
   function renderScene(g, w, h) {

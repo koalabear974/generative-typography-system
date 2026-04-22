@@ -413,6 +413,7 @@ function generateExpoGridVerticalHTML(
 ${fontLink}
 </head>
 <body>
+<div data-canvas-grid-vertical style="width:100%;height:100%;position:relative;overflow:hidden;"></div>
 <script src="https://cdn.jsdelivr.net/npm/p5@2.1.1/lib/p5.min.js"></script>
 <script>
 (function () {
@@ -423,13 +424,38 @@ var easingFn = ${easingFn};
 var rateFn = ${rateFn};
 var spacingFn = ${spacingFn};
 
+// S is constant — pre-compute phase offsets once
+var totalColumns = S.mirror ? S.columns * 2 - 1 : S.columns;
+var phaseOffsets = [];
+for (var _i = 0; _i < totalColumns; _i++) {
+  var _ri = (S.mirror && _i >= S.columns) ? 2 * (S.columns - 1) - _i : _i;
+  var _norm = S.columns > 1 ? _ri / (S.columns - 1) : 0;
+  phaseOffsets[_i] = rateFn(S.flip ? 1 - _norm : _norm) * S.rateAmount * Math.PI * 2;
+}
+
+var host = document.querySelector('[data-canvas-grid-vertical]');
+if (!host) return;
+if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+
 (window.__fontsReady || document.fonts.ready.then(function(){return document.fonts.load('16px "'+fontName+'"');})).then(function(){
 new p5(function (p) {
   var time = 0;
 
+  function hostSize() {
+    var r = host.getBoundingClientRect();
+    return { w: Math.max(1, Math.round(r.width)), h: Math.max(1, Math.round(r.height)) };
+  }
+
   p.setup = function () {
-    p.createCanvas(window.innerWidth, window.innerHeight);
+    var s = hostSize();
+    var c = p.createCanvas(s.w, s.h);
+    c.parent(host);
     p.noStroke();
+    if (c && c.elt) {
+      c.elt.style.position = 'absolute';
+      c.elt.style.inset = '0';
+      c.elt.style.display = 'block';
+    }
   };
 
   p.draw = function () {
@@ -438,29 +464,30 @@ new p5(function (p) {
   };
 
   p.windowResized = function () {
-    p.resizeCanvas(window.innerWidth, window.innerHeight);
+    var s = hostSize();
+    p.resizeCanvas(s.w, s.h);
   };
 
   function renderScene(g, w, h) {
-    if (S.transparentBg) { g.clear(); } else { g.background(S.bgColor); }
+    var ctx2d = g.drawingContext;
+    if (S.transparentBg) {
+      ctx2d.clearRect(0, 0, w, h);
+    } else {
+      ctx2d.fillStyle = S.bgColor;
+      ctx2d.fillRect(0, 0, w, h);
+    }
 
     var text = S.text, textLen = text.length;
     if (textLen < 1) return;
 
-    var totalColumns = S.mirror ? S.columns * 2 - 1 : S.columns;
     var columnWidth = (w - (totalColumns - 1) * S.columnSpace) / totalColumns;
     var fontSize = columnWidth * S.charSize * 0.8;
     var charHeight = fontSize;
     var availableHeight = h - charHeight;
 
-    var ctx2d = g.drawingContext;
-
     for (var col = 0; col < totalColumns; col++) {
       var colX = col * (columnWidth + S.columnSpace) + columnWidth / 2;
-      var rateColIndex = (S.mirror && col >= S.columns) ? 2 * (S.columns - 1) - col : col;
-      var colNorm = S.columns > 1 ? rateColIndex / (S.columns - 1) : 0;
-      var phaseOffset = rateFn(S.flip ? 1 - colNorm : colNorm) * S.rateAmount * Math.PI * 2;
-      var sineVal = (Math.sin(time + phaseOffset) + 1) / 2;
+      var sineVal = (Math.sin(time + phaseOffsets[col]) + 1) / 2;
       var animRows = S.minRows + easingFn(sineVal) * (S.maxRows - S.minRows);
       var wholeRows = Math.floor(animRows);
       var frac = animRows - wholeRows;

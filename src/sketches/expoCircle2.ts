@@ -471,15 +471,17 @@ function parseCustomSequence(str) {
   return str.split('-').map(function(s) { return Math.max(1, parseInt(s.trim()) || 1); });
 }
 
+var parsedSequence = parseCustomSequence(S.sequenceCustom);
+var seqLen = parsedSequence.length;
+
 function getWordCount(circleIdx) {
-  var base = parseCustomSequence(S.sequenceCustom);
-  var seqLen = base.length;
   var rep = Math.floor(circleIdx / seqLen);
   var pos = circleIdx % seqLen;
   var idx = (S.sequenceReverseRepeat && rep % 2 === 1) ? (seqLen - 1 - pos) : pos;
-  return Math.min(Math.max(1, base[idx]), S.maxWords);
+  return Math.min(Math.max(1, parsedSequence[idx]), S.maxWords);
 }
 
+(window.__fontsReady || document.fonts.ready.then(function(){return document.fonts.load('16px "'+fontName+'"');})).then(function(){
 new p5(function (p) {
   var time = 0;
   var rotationAngle = 0;
@@ -491,8 +493,8 @@ new p5(function (p) {
 
   p.draw = function () {
     renderScene(p, p.width, p.height);
-    rotationAngle += S.rotation;
-    time += S.animSpeed;
+    rotationAngle += S.rotation * p.deltaTime * 0.06;
+    time += S.animSpeed * p.deltaTime * 0.06;
   };
 
   p.windowResized = function () {
@@ -577,6 +579,7 @@ new p5(function (p) {
     }
   }
 });
+}); // end fontsReady
 })();
 </script>
 </body>

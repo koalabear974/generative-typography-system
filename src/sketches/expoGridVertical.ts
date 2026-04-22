@@ -423,6 +423,7 @@ var easingFn = ${easingFn};
 var rateFn = ${rateFn};
 var spacingFn = ${spacingFn};
 
+(window.__fontsReady || document.fonts.ready.then(function(){return document.fonts.load('16px "'+fontName+'"');})).then(function(){
 new p5(function (p) {
   var time = 0;
 
@@ -433,7 +434,7 @@ new p5(function (p) {
 
   p.draw = function () {
     renderScene(p, p.width, p.height);
-    time += S.speed;
+    time += S.speed * p.deltaTime * 0.06;
   };
 
   p.windowResized = function () {
@@ -491,6 +492,7 @@ new p5(function (p) {
     }
   }
 });
+}); // end fontsReady
 })();
 </script>
 </body>

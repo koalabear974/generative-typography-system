@@ -1473,7 +1473,7 @@ new p5(function (p) {
     ${scaleWrapOpen}
     renderScene(p, p.width, p.height);
     ${scaleWrapClose}
-    mover++;
+    mover += p.deltaTime * 0.06;
   };
 
   p.windowResized = function () {

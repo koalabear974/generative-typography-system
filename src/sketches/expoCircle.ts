@@ -432,6 +432,7 @@ function seededRandom(seed) {
   return x - Math.floor(x);
 }
 
+(window.__fontsReady || document.fonts.ready.then(function(){return document.fonts.load('16px "'+fontName+'"');})).then(function(){
 new p5(function (p) {
   var time = 0;
   var rotationAngle = 0;
@@ -443,8 +444,8 @@ new p5(function (p) {
 
   p.draw = function () {
     renderScene(p, p.width, p.height);
-    time += S.speed;
-    rotationAngle += S.rotation;
+    time += S.speed * p.deltaTime * 0.06;
+    rotationAngle += S.rotation * p.deltaTime * 0.06;
   };
 
   p.windowResized = function () {
@@ -503,6 +504,7 @@ new p5(function (p) {
     }
   }
 });
+}); // end fontsReady
 })();
 </script>
 </body>

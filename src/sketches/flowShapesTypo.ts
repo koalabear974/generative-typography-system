@@ -1472,6 +1472,7 @@ function drawFontChar(g, char, typeX, typeY, tx, ty) {
   g.pop();
 }
 
+(window.__fontsReady || document.fonts.ready.then(function(){return document.fonts.load('16px "'+fontName+'"');})).then(function(){
 new p5(function (p) {
   var mover = 1;
 
@@ -1485,7 +1486,7 @@ new p5(function (p) {
     ${scaleWrapOpen}
     renderScene(p, p.width, p.height);
     ${scaleWrapClose}
-    mover++;
+    mover += p.deltaTime * 0.06;
   };
 
   p.windowResized = function () {
@@ -1494,6 +1495,7 @@ new p5(function (p) {
 
 ${selectedRender}
 });
+}); // end fontsReady
 })();
 </script>
 </body>

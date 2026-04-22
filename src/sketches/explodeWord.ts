@@ -510,6 +510,7 @@ var fontName = ${JSON.stringify(fontName)};
 var fontWeight = ${JSON.stringify(fontWeightValue)};
 var easingFn = ${easingFn};
 
+(window.__fontsReady || document.fonts.ready.then(function(){return document.fonts.load('16px "'+fontName+'"');})).then(function(){
 new p5(function (p) {
   var cubes = [];
   var isHovering = false;
@@ -593,16 +594,16 @@ new p5(function (p) {
     if (needsRebuild || cubes.length === 0) buildCubes(w, h);
 
     var targetProgress = isHovering ? 1 : 0;
-    var deltaTime = 1 / 60;
+    var deltaTime = p.deltaTime * 0.001;
     var wasFloating = isFloating;
 
     if (animProgress < targetProgress) {
       isFloating = false;
       if (animProgress < 0.5) {
-        animProgress += S.transitionSpeed;
+        animProgress += S.transitionSpeed * deltaTime * 60;
         if (animProgress > 0.5) animProgress = 0.5;
       } else {
-        animProgress += S.explodeSpeed;
+        animProgress += S.explodeSpeed * deltaTime * 60;
         if (animProgress > 1) animProgress = 1;
       }
       holdTimer = 0;
@@ -626,7 +627,7 @@ new p5(function (p) {
       } else {
         isFloating = false;
         if (animProgress > 0.5) {
-          animProgress -= S.explodeSpeed;
+          animProgress -= S.explodeSpeed * deltaTime * 60;
           if (animProgress < 0.5) animProgress = 0.5;
           var reverseProgress = easingFn((animProgress - 0.5) * 2);
           if (wasFloating && !isFloating) {
@@ -641,7 +642,7 @@ new p5(function (p) {
             c.rotation *= 0.95;
           }
         } else {
-          animProgress -= S.transitionSpeed;
+          animProgress -= S.transitionSpeed * deltaTime * 60;
           if (animProgress < 0) animProgress = 0;
           for (var i = 0; i < cubes.length; i++) {
             cubes[i].currentX = cubes[i].originX; cubes[i].currentY = cubes[i].originY; cubes[i].rotation = 0;
@@ -690,6 +691,7 @@ new p5(function (p) {
     }
   }
 });
+}); // end fontsReady
 })();
 </script>
 </body>

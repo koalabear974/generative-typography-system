@@ -421,7 +421,7 @@ ${fontLink}
 <script>
 (function () {
 var S = ${JSON.stringify(s)};
-var fontName = ${JSON.stringify(fontName)};
+var fontName = "Mnkyklaus";
 var fontWeight = ${JSON.stringify(fontWeightValue)};
 var easingFn = ${easingFn};
 var rateFn = ${rateFn};

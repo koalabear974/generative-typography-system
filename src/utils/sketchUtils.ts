@@ -1,7 +1,7 @@
 import type p5 from 'p5';
 import GIF from 'gif.js';
 
-const SPECIAL_CHARS = '!@#$%^&*()_-+=[]{}|;:,.<>?~/\\©®™°±×÷≠≈∞§¶ΩΔΣΨΞΛΦΘΓαβγδεζηθ'.split('');
+const SPECIAL_CHARS = '!@#$%&*()-_=+[]{}|;:,./?~'.split('');
 const ALPHA_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'.split('');
 
 export const randomizeText = (length?: number): string => {

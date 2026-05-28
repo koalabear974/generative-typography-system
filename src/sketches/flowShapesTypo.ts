@@ -1,7 +1,7 @@
 import type p5 from 'p5';
 import QuickSettings from 'quicksettings';
 import type { SketchConfig } from '../types/sketch';
-import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView, createPersistentSettings } from '../utils/sketchUtils';
+import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView, createPersistentSettings, randomizeText } from '../utils/sketchUtils';
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 import { setupPresetsPanel } from '../utils/presetsPanel';
 
@@ -34,7 +34,7 @@ const flowShapesTypoSketch: SketchConfig = {
   description: 'Flowing grid of text with perspective scaling using fonts',
   sketch: (p: p5, container: HTMLElement) => {
     const defaults = {
-      text: 'senvo',
+      text: 'typo',
       resolution: 0,
       flowDirection: 0,
       rows: 20,
@@ -92,6 +92,7 @@ const flowShapesTypoSketch: SketchConfig = {
       const panel = QuickSettings.create(0, 0, 'Flow Shapes Typo', container)
         // Text input
         .addText('Text', settings.text, (v) => { settings.text = v || '////'; })
+        .addButton('⟳ Randomize Text', () => { settings.text = randomizeText(); panel.setValue('Text', settings.text); })
 
         .addDropDown('Flow Direction', FLOW_DIRECTIONS, (v) => { settings.flowDirection = v.index; })
         .addDropDown('Font', FONT_OPTIONS, (v) => { settings.fontIndex = v.index; })

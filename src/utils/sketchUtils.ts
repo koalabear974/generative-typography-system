@@ -1,6 +1,17 @@
 import type p5 from 'p5';
 import GIF from 'gif.js';
 
+const SPECIAL_CHARS = '!@#$%^&*()_-+=[]{}|;:,.<>?~/\\©®™°±×÷≠≈∞§¶ΩΔΣΨΞΛΦΘΓαβγδεζηθ'.split('');
+const ALPHA_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'.split('');
+
+export const randomizeText = (length?: number): string => {
+  const len = length ?? (4 + Math.floor(Math.random() * 6));
+  return Array.from({ length: len }, () =>
+    Math.random() < 0.72 ? SPECIAL_CHARS[Math.floor(Math.random() * SPECIAL_CHARS.length)]
+                         : ALPHA_CHARS[Math.floor(Math.random() * ALPHA_CHARS.length)]
+  ).join('');
+};
+
 // Persistent settings via localStorage
 const SETTINGS_KEY_PREFIX = 'sketch-settings-';
 

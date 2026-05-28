@@ -1,7 +1,7 @@
 import type p5 from 'p5';
 import QuickSettings from 'quicksettings';
 import type { SketchConfig } from '../types/sketch';
-import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView, createPersistentSettings } from '../utils/sketchUtils';
+import { RESOLUTION_LABELS, updateCanvasSize, saveAtFullResolution, VIDEO_DURATION_LABELS, VIDEO_DURATIONS, VIDEO_FORMAT_LABELS, GIF_FPS_LABELS, startVideoCapture, isVideoCapturing, isGifRendering, getShowFps, setShowFps, toggleFullView, createPersistentSettings, randomizeText } from '../utils/sketchUtils';
 import { createCanvas, setupKeyPressed, setupWindowResized, drawWithScale } from '../utils/createSketch';
 import { setupPresetsPanel } from '../utils/presetsPanel';
 
@@ -84,7 +84,7 @@ const expoGridSketch: SketchConfig = {
   description: 'Rows of text with animated letter spacing',
   sketch: (p: p5, container: HTMLElement) => {
     const defaults = {
-      text: 'senvo',
+      text: 'typo',
       resolution: 0,
       rows: 30,
       minColumns: 10,
@@ -132,7 +132,8 @@ const expoGridSketch: SketchConfig = {
     // ============================================
     const setupQuickSettings = (setDisplayScale: (scale: number) => void) => {
       const panel = QuickSettings.create(0, 0, 'Expo Grid', container)
-        .addText('Text', settings.text, (v) => { settings.text = v || 'senvo'; })
+        .addText('Text', settings.text, (v) => { settings.text = v || 'typo'; })
+        .addButton('⟳ Randomize Text', () => { settings.text = randomizeText(); panel.setValue('Text', settings.text); })
         .addDropDown('Font', FONT_OPTIONS, (v) => { settings.fontIndex = v.index; })
         .addDropDown('Font Weight', FONT_WEIGHT_OPTIONS.map(o => o.label), (v) => { settings.fontWeightIndex = v.index; })
         .addDropDown('Spacing', SPACING_OPTIONS.map(o => o.label), (v) => { settings.spacingIndex = v.index; })
